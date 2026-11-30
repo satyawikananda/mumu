@@ -57,10 +57,20 @@ absolute directory, and the test output above was reduced accordingly.
 
 The Linux AMD64 and Windows AMD64 jobs in
 [`.github/workflows/headless.yml`](../../.github/workflows/headless.yml) build the
-same pinned sources with SHA-256 verification and run the same required tests.
-Their evidence is uploaded as `headless-evidence-*` artifacts. No Linux or
-Windows run is recorded in this document yet, so native behavior on those
-targets remains unverified here.
+same pinned sources with SHA-256 verification, run the same required tests and
+upload `headless-evidence-*` artifacts. CI run `46364125995` on 2026-11-30
+completed both targets:
+
+| Target | Runtime | Required result |
+|---|---|---|
+| `linux/amd64` | mpv 0.42.0, FFmpeg 9.0.2, client API 2.6 (`libmpv.so.2`) | engine/header/address-policy tests, loader recovery and ABI probe passed; ABI `[8 24 16 16 8 24 8 16 32 8]` |
+| `windows/amd64` | mpv 0.42.0, FFmpeg 9.0.2, client API 2.6 (`libmpv-2.dll`) | engine/header/address-policy tests, loader recovery, ABI probe and Windows DLL-search test passed; ABI `[4 24 16 16 8 24 8 16 32 8]` |
+
+The same run passed the root unit/race suites on Windows, including Windows
+file URL normalization and the deferred engine mute assertion. These results
+prove the headless engine, loader, proxy and control paths only; they do not
+prove a Windows or Linux player window. Manual macOS window playback and PiP
+were not re-run for this issue.
 
 ## Verified behavior
 

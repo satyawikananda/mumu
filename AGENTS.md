@@ -75,7 +75,7 @@ in `internal/`.
 | Design system | Semantic tokens and shared native components in `internal/ui` | Implemented: tokens, shell, Control Center and pages |
 | Fonts | Lexend display + Inter Tight body, bundled OFL faces | Implemented; no runtime download |
 | MyGo | `github.com/egoist/mygo` 0.9.0 | Pinned |
-| Playback engine | libmpv | macOS arm64 presentation proven; windows/amd64 and linux/amd64 headless adapter implemented, gated CI evidence required |
+| Playback engine | libmpv | macOS arm64 presentation proven; windows/amd64 and linux/amd64 headless adapter verified by native CI |
 | Go mpv binding | `gen2brain/go-mpv` 0.4.0, patched in `third_party/go-mpv` | Default adapter on darwin/arm64, windows/amd64 and linux/amd64; the runtime is opened explicitly, never in a package init |
 | libmpv runtime | Bundled LGPL build in `Contents/Resources/libmpv` on macOS; per-platform search order reuses `MUMU_MPV_LIBRARY` and bundle directories | Implemented; a missing, wrong-architecture or incompatible runtime is an actionable error, not a panic |
 | Renderer on macOS | MyGo Metal UI + separate native OpenGL video view | No direct Metal interop claim |
