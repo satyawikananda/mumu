@@ -1,0 +1,6 @@
+# Keep Go and documentation sources LF on every checkout, including Windows.
+# Without this, gofmt reports every file after Git's CRLF conversion.
+* text=auto eol=lf
+
+# Binary test fixture: never apply text conversion.
+*.mpegts binary
