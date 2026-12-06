@@ -90,13 +90,6 @@ func (f *softwareTestFrames) setUpdates(updates bool) {
 	f.updates = updates
 }
 
-func (f *softwareTestFrames) counts() (int, int) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-
-	return f.renders, f.frees
-}
-
 type softwareFrameSink struct {
 	frames chan *image.RGBA
 }
