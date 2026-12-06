@@ -195,7 +195,9 @@ build/sw-evidence/ubuntu-wayland-720p30.json
 - [ ] Update the target table in ADR 0001 and the validation page with the exact
   command, hardware, session type, JSON values and decision.
 - [ ] Do not change production presentation to the software path on a
-  CONDITIONAL or NO-GO result.
+  CONDITIONAL or NO-GO result. The `mumu_swpresent` build is a code path for
+  this evidence; it is not a release support claim and must stay opt-in until
+  the target table is recorded.
 
 Local macOS reference only: 720p60 passed cadence (60.0 fps), 1080p30 passed a
 20 s run (29.1 fps) but its 10-minute soak averaged 28.1 fps (6.3% below 30) and

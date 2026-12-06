@@ -1,18 +1,21 @@
-# ADR 0001: Cross-platform software rendering for the video spike
+# ADR 0001: Cross-platform software video presentation
 
-- **Status:** Proposed. macOS supplementary evidence recorded; Windows 11 and
-  Ubuntu 24.04 evidence is still pending.
+- **Status:** Conditional, flagged implementation. macOS supplementary evidence
+  recorded; Windows 11 and Ubuntu 24.04 target evidence is still pending. The
+  production adapter exists only behind the `mumu_swpresent` build tag, so
+  default Windows/Linux builds remain unsupported.
 - **Issue:** [#55](https://github.com/satyawikananda/mumu/issues/55)
 - **Baseline:** `75f082a` (main, 19 Nov 2026), rechecked at the issue-55 branch.
-- **Scope:** experimental spike only. No production presentation path is
-  selected by this document yet.
+- **Scope:** spike evidence plus the flagged production adapter for #56. No
+  target is promoted to default production presentation by this document yet.
 
 ## Context
 
 The production macOS player presents video through a retained `NSOpenGLView`
 placed under MyGo's surface. That bridge is macOS-only, and MyGo has no portable
-native video texture. Windows and Linux currently run the headless libmpv engine
-and refuse to play because presenting audio without a picture is not watching.
+native video texture. Default Windows and Linux builds still run the headless
+libmpv engine and refuse to play because presenting audio without a picture is
+not watching.
 
 The spike must answer whether libmpv's software render API is a viable portable
 presentation path on Windows 11 and Ubuntu 24.04, before any production UI depends
@@ -26,9 +29,12 @@ Use one libmpv client and one `mpv_render_context` created with
 converted to premultiplied RGBA and published to one `ui.Bitmap` on the MyGo main
 thread. Watch and PiP share the one session, one client and one render context.
 
-The spike is isolated in `cmd/swspike`. Production Watch/PiP keep the existing
-macOS native surface path; `Watch.SetPicture` and `PiP.SetPicture` are optional
-and accept no picture on that path.
+The spike is isolated in `cmd/swspike`. The same `sw` presenter now backs a
+production adapter in `internal/video/software.go`, compiled only for
+`windows/amd64` and `linux/amd64` builds carrying `mumu_swpresent`. Default
+builds keep the unsupported message. Production Watch/PiP keep the existing
+macOS native surface path; `Watch.SetPicture` and `PiP.SetPicture` remain
+optional and accept no picture there.
 
 ## Implemented contract
 
@@ -98,6 +104,23 @@ call `Play` or `loadfile`.
 `ui.Image(...).Fill().Fit(ui.Contain).IgnoreInput(true)` below the chrome.
 Without a picture, both pages behave exactly as before. The native surface path
 on macOS is unchanged.
+
+### Flagged production adapter
+
+`internal/video/software.go` implements the same `Surface` port for the bitmap
+path. It adds:
+
+- one bounded main-thread frame handoff built on the spike presenter;
+- visibility through `Attach`/`Detach`, without a native window handle;
+- a framed source-size follow with a `1920x1080` cap and no upscale;
+- playback-generation stamping so a channel switch drops old frames;
+- renderer-failure teardown before Retry builds a new session.
+
+`internal/app` creates one bitmap shared by Watch and PiP and sets both pictures
+on the UI thread. `hwdec=no` matches the validated software decode path.
+Enabling it requires the `mumu_swpresent` build tag on `windows/amd64` or
+`linux/amd64`; default builds still refuse Play. This implementation is not
+target evidence.
 
 ## Evidence
 
@@ -204,14 +227,15 @@ Provisional dispositions:
 | Platform | 720p60 | 1080p30 | 1080p60 | Overall |
 |---|---|---|---|---|
 | macOS (supplementary) | pass | borderline (28.1 fps soak) | fail | CONDITIONAL; not a production path |
-| Windows 11 x64 | pending | pending | pending | pending |
-| Ubuntu 24.04 X11 | pending | pending | pending | pending |
-| Ubuntu 24.04 Wayland | pending | pending | pending | pending |
+| Windows 11 x64 | pending | pending | pending | flagged implementation only |
+| Ubuntu 24.04 X11 | pending | pending | pending | flagged implementation only |
+| Ubuntu 24.04 Wayland | pending | pending | pending | flagged implementation only |
 
 The supplementary macOS result is therefore **CONDITIONAL** at best: 720p60
 passes, 1080p30 passes at 20 s but misses cadence in the 10-minute soak, and
 1080p60 fails. macOS production already uses the native bridge, so this does not
-select a macOS production path.
+select a macOS production path. The Windows/Linux flagged adapter is code
+evidence only; its target rows still decide GO, CONDITIONAL GO or NO-GO.
 
 ## Alternatives considered
 
@@ -242,13 +266,15 @@ select a macOS production path.
 - No Windows/Linux GUI evidence exists in this development environment. The
   target runs are the remaining gate and must not be replaced by cross-compilation
   or CI unit tests.
-- Production integration, installers, hardware decode, HDR and recording remain
-  out of scope.
+- The flagged production adapter adds a software path but does not change the
+  target decision. Installers, hardware decode, HDR and recording remain out of
+  scope.
 
 ## Consequences
 
-- The repository gains an experimental command and an optional UI picture seam,
-  but the production macOS path and the product playback rules are unchanged.
+- The repository gains an experimental command, a flagged production adapter
+  and an optional UI picture seam, but the production macOS path and the default
+  product playback rules are unchanged.
 - The headless native CI script now also requires
   `TestIntegrationSoftwareRender`; the next Linux and Windows CI run must pass it
   before those targets have even this partial evidence. The test proves the

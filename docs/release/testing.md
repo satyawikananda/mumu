@@ -198,9 +198,49 @@ Manual checks, recorded per run:
 6. Capture the main window while paused and an OS-level screenshot of the PiP
    chrome. Save them beside the JSON evidence.
 
+### Flagged software presentation (#56)
+
+This is the experimental production adapter, not a release claim and not a
+substitute for the #55 target runs. A default Windows/Linux build still refuses
+Play. Build the app with the opt-in tag:
+
+```sh
+# Windows PowerShell
+go build -tags=mumu_swpresent -o build\mumu-swpresent.exe ./cmd/mumu
+
+# Linux
+go build -tags=mumu_swpresent -o build/mumu-swpresent ./cmd/mumu
+```
+
+Run the same authorized HLS and MPEG-TS fixtures with the pinned libmpv runtime.
+Import the fixture URL with explicit private-host consent when it is loopback;
+do not weaken the source policy for QA.
+
+Record per target (Windows 11 x64 `win32`, Ubuntu 24.04 X11, Ubuntu 24.04
+Wayland):
+
+1. Video and audible audio; no `vo=null` fallback.
+2. Pause holds the last frame and stops audio; Resume returns to the live edge.
+3. Overlay, drawer, quality and Control Center remain clickable above moving
+   video.
+4. Resize through the reference sizes, fullscreen and OS scale 100/125/150%;
+   aspect ratio stays correct.
+5. Twenty Watch/PiP transfers keep one generation, one episode, one presenter
+   and one render context; no stream reload and no audio stop.
+6. Close main window during PiP, Return/P, Close/Esc, Cmd+Q equivalent, and a
+   failed stream/retry.
+7. Shutdown releases the presenter before the engine; no stale frame, leak or
+   deadlock.
+
+A result is not a pass when a check is skipped. Record the OS, architecture,
+MyGo/libmpv versions, GPU/driver, session type, commands and screenshots. Do not
+check #56 acceptance criteria until the run is attached to the issue.
+
 ## Known gaps
 
 - No recorded 60-minute soak at 720p and 1080p.
+- No Windows/Linux GUI run of the `mumu_swpresent` production adapter; the
+  default build still refuses Play there.
 - No per-process GPU, energy or thermal attribution.
 - Sleep/wake, multi-display and network transitions are not established.
 - The bundled runtime has no VideoToolbox interop and decodes in software.

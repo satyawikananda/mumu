@@ -22,7 +22,7 @@ Product principles:
 ### MUST
 
 - Use **Go** for the app and **MyGo native UI (`github.com/egoist/mygo/ui`)** for all screens and widgets.
-- Target **macOS first**, with Apple Silicon as the initial QA target. Keep Windows/Linux engine builds headless and testable, but do not claim video presentation or release support there without native evidence.
+- Target **macOS first**, with Apple Silicon as the initial QA target. Keep default Windows/Linux engine builds headless and testable. Any software video presentation stays behind an explicit build flag and is not release support until the target evidence is recorded.
 - Use **libmpv** for playback (the initial Go binding candidate is `github.com/gen2brain/go-mpv`), subject to the playback validation.
 - Ensure Watch and PiP refer to a **single logical player session**.
 - Preserve the startup UX: fresh install opens **Discover with no country selected**; later launches offer **Home → Resume** when a valid recent channel exists; **never autoplay on launch**.
@@ -79,7 +79,7 @@ in `internal/`.
 | Go mpv binding | `gen2brain/go-mpv` 0.4.0, patched in `third_party/go-mpv` | Default adapter on darwin/arm64, windows/amd64 and linux/amd64; the runtime is opened explicitly, never in a package init |
 | libmpv runtime | Bundled LGPL build in `Contents/Resources/libmpv` on macOS; per-platform search order reuses `MUMU_MPV_LIBRARY` and bundle directories | Implemented; a missing, wrong-architecture or incompatible runtime is an actionable error, not a panic |
 | Renderer on macOS | MyGo Metal UI + separate native OpenGL video view | No direct Metal interop claim |
-| Renderer on Windows/Linux | None | Headless engine only; the app refuses Play instead of playing audio or pretending video works |
+| Renderer on Windows/Linux | Experimental software bitmap behind `mumu_swpresent` | Default builds are headless and refuse Play; flagged builds are not target-validated |
 | PiP | Floating native window with one retained view/session | Lifecycle/Spaces/stacking observed on the tested Mac |
 | Persistence | SQLite via the MyGo plugin and its native module, local only | Implemented; native module loader since MyGo 0.9 |
 | Built-in discovery | iptv-org as a labelled community list, not rights clearance | Implemented |
@@ -97,12 +97,17 @@ native runtime. There is no build tag to remember, and the old `mumu_mpv` tag is
 no longer used (passing it is harmless). CGO is not required: the binding is
 purego.
 
-Windows and Linux get the engine but no video presentation. There is no native
-surface adapter on those targets, so the app refuses a Play request with an
-actionable error before it opens a stream; it must not play audio or record
-history as if watching succeeded. Headless tests use `vo=null`/`ao=null` and
-prove decoding, control, headers and the media proxy. They do not prove a player
-window, resizing or PiP.
+Windows and Linux default builds get the engine but no video presentation. The
+app refuses a Play request with an actionable error before it opens a stream; it
+must not play audio or record history as if watching succeeded. Headless tests
+use `vo=null`/`ao=null` and prove decoding, control, headers and the media proxy.
+
+A `mumu_swpresent` build adds the experimental software bitmap path on
+`windows/amd64` and `linux/amd64`: one libmpv software render context, one Go
+bitmap shared by Watch and PiP, and `hwdec=no`. It has unit and cross-build
+coverage only. It is not target evidence, and default builds must keep the
+unsupported message until the #55 target checklist is recorded. Neither form
+proves a player window, resizing or PiP without that run.
 
 The runtime is opened on the first Play, not at launch, so starting mumu on a
 machine without mpv stays silent and the Watch page only reports a missing
@@ -210,13 +215,16 @@ keeps all pointer input. See [Video surface](docs/architecture/video-surface.md)
 - **Headless engine (#54):** `windows/amd64` and `linux/amd64` must pass the
   native loader, ABI, header and address-policy tests on their own runners
   before the adapter is claimed. Headless success does not satisfy the macOS
-  presentation gate, and no Windows/Linux video presentation exists yet.
-- **Software-rendering spike (#55):** `cmd/swspike` and `internal/video/sw` are
-  experimental. Their GO/CONDITIONAL GO/NO-GO per platform is recorded in
-  [ADR 0001](docs/architecture/adr/0001-software-rendering.md); until the
-  Windows 11 and Ubuntu 24.04 runs are recorded, production presentation stays
-  unsupported on those platforms. Compilation or a headless SW test is not a
-  player-window result.
+  presentation gate, and the default Windows/Linux video presentation remains
+  unsupported.
+- **Software-rendering spike (#55) and flagged adapter (#56):** `cmd/swspike`
+  and `internal/video/sw` are experimental. Their GO/CONDITIONAL GO/NO-GO per
+  platform is recorded in
+  [ADR 0001](docs/architecture/adr/0001-software-rendering.md). The production
+  adapter exists only behind `mumu_swpresent`; until the Windows 11 and Ubuntu
+  24.04 runs are recorded, default presentation stays unsupported on those
+  platforms. Compilation, cross-builds or a headless SW test are not a
+  player-window result and do not satisfy #56.
 - **Foundation:** bootstrap, native shell, playback controller and SQLite.
 - **Sources:** M3U parser, bounded network policy, community catalog and source
   management.
@@ -242,8 +250,8 @@ internal/player/      # Playback controller, state machine and Engine port
 internal/player/libmpv/  # libmpv adapter (darwin/arm64, windows/amd64, linux/amd64) and runtime discovery
 internal/player/libmpv/library/  # libmpv search order, testable without a dylib
 third_party/go-mpv/   # pinned binding, patched for an explicit runtime loader
-internal/video/       # Native surface presentation boundary
-internal/video/sw/    # Software frame pool/presenter for the #55 spike
+internal/video/       # Native surface or experimental software bitmap presentation
+internal/video/sw/    # Software frame pool/presenter for the spike and flagged path
 internal/catalog/     # Channel domain, identity, validation and provider boundary
 internal/netguard/    # Bounded HTTP client and untrusted-URL policy
 internal/playlist/    # M3U parsing, content detection and source loading

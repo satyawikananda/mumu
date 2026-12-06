@@ -27,7 +27,7 @@ internal/app/             composition root, window lifecycle, background jobs
 internal/ui/              MyGo shell, pages, tokens, fonts and components
 internal/player/          playback state machine and Engine port
 internal/player/libmpv/   libmpv adapter and runtime discovery
-internal/video/           retained native video surface and presentation
+internal/video/           video presentation: native surface or software bitmap
 internal/catalog/         channel domain, identity, filters and provider boundary
 internal/catalog/iptvorg/ community catalog and blocklists
 internal/netguard/        bounded HTTP client and untrusted URL policy
@@ -37,9 +37,10 @@ internal/logos/           bounded logo fetch, decode and cache
 internal/storage/         SQLite repositories and migrations
 ```
 
-The software-rendering spike is isolated: `cmd/swspike` and
-`internal/video/sw` exercise libmpv's software frame API without changing the
-macOS production surface. See [ADR 0001](adr/0001-software-rendering.md).
+The software-rendering spike is isolated in `cmd/swspike`. `internal/video/sw`
+also backs the experimental `mumu_swpresent` software bitmap path; default
+builds keep the macOS native surface and the Windows/Linux unsupported message.
+See [ADR 0001](adr/0001-software-rendering.md).
 
 Dependencies point inward: UI dispatches intents, the app coordinates work,
 `player` owns playback state, `video` owns presentation, and domain packages own
@@ -129,8 +130,9 @@ and must not grow without a bound. Credentials are not stored; only sanitized
 - The app does not claim direct Metal interop, zero-copy rendering, hardware
   decoding, frame-perfect presentation or support for every codec or provider.
 - Windows and Linux adapters may compile, but they are not supported releases.
-  Their engine builds are headless: there is no native video surface, so the app
-  refuses Play instead of playing audio or claiming a picture. Headless
+  Default engine builds are headless: there is no video presentation, so the app
+  refuses Play instead of playing audio or claiming a picture. The experimental
+  `mumu_swpresent` software bitmap path is not target-validated. Headless
   capability does not imply a supported desktop player.
 
 ## Related documents

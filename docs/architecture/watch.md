@@ -93,14 +93,18 @@ why it runs there.
 
 ## Platforms without a native surface
 
-`windows/amd64` and `linux/amd64` build the libmpv engine for headless tests, but
-they carry no native surface adapter. A Play request is refused before any
+Default `windows/amd64` and `linux/amd64` builds carry the libmpv engine for
+headless tests but no video presentation. A Play request is refused before any
 stream is loaded, and Watch shows a `WatchError` that names the missing video
 presentation. It does not start audio, show a playing state, enter PiP or record
 the channel as watched. Retry cannot turn headless support into a player
 window; the message is a product limitation, not a missing runtime.
 
-The table below describes the macOS presentation path.
+A `mumu_swpresent` build adds the experimental software bitmap path: Watch draws
+the one bitmap with `Fit(Contain)` under its chrome and PiP reuses it. That path
+has not been run on a Windows or Linux desktop, so the default behavior and the
+refusal message stay in place. The table below describes the macOS native
+presentation path.
 
 ## State mapping
 
@@ -236,7 +240,7 @@ Automated:
 - Cross-builds for darwin/arm64, linux/amd64, windows/amd64 and the
   darwin/amd64, linux/arm64, windows/arm64 stubs stay green without a native
   runtime. Windows/Linux headless tests do not stand in for the macOS smoke
-  test.
+  test, and the flagged software path still needs its own target run.
 
 Native macOS smoke test:
 
