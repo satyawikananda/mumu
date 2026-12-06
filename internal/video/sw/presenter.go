@@ -33,6 +33,9 @@ const (
 // Frame is one rendered RGBA picture. Pixels are premultiplied RGBA with
 // opaque alpha, with Stride bytes per row.
 //
+// Generation is the playback generation that produced the frame. A caller can
+// use it to reject frames from a channel load that has already been replaced.
+//
 // The frame owns one buffer until Release returns it to the presenter. A
 // caller must Release every frame it receives, including when it skips a
 // frame because a newer one arrived.
@@ -40,6 +43,7 @@ type Frame struct {
 	Pixels        []byte
 	Width, Height int
 	Stride        int
+	Generation    uint64
 	release       func([]byte)
 	releaseOnce   sync.Once
 }
@@ -58,10 +62,15 @@ func (f *Frame) Release() {
 
 // Config controls one software presenter. Width and Height are the initial
 // render size in pixels; Resize changes it without a new render context.
+//
+// Generation, when set, stamps every rendered frame with the current playback
+// generation. It is called from the render goroutine and must be safe for
+// concurrent use.
 type Config struct {
-	Width   int
-	Height  int
-	Buffers int
+	Width      int
+	Height     int
+	Buffers    int
+	Generation func() uint64
 }
 
 type size struct {
@@ -88,8 +97,9 @@ type Metrics struct {
 // mpv keeps decoding, and update callbacks that arrive meanwhile collapse into
 // the next wakeup.
 type Presenter struct {
-	render player.SoftwareFrameRenderer
-	cfg    Config
+	render       player.SoftwareFrameRenderer
+	cfg          Config
+	generationFn func() uint64
 
 	frames chan *Frame
 	free   chan []byte
@@ -134,15 +144,16 @@ func New(renderer player.SoftwareRenderer, cfg Config) (*Presenter, error) {
 	}
 
 	p := &Presenter{
-		render: render,
-		cfg:    cfg,
-		frames: make(chan *Frame, 1),
-		free:   make(chan []byte, cfg.Buffers),
-		wake:   make(chan struct{}, updateSignal),
-		resize: make(chan size, 1),
-		stop:   make(chan struct{}),
-		done:   make(chan struct{}),
-		errs:   make(chan error, 1),
+		render:       render,
+		cfg:          cfg,
+		generationFn: cfg.Generation,
+		frames:       make(chan *Frame, 1),
+		free:         make(chan []byte, cfg.Buffers),
+		wake:         make(chan struct{}, updateSignal),
+		resize:       make(chan size, 1),
+		stop:         make(chan struct{}),
+		done:         make(chan struct{}),
+		errs:         make(chan error, 1),
 	}
 	p.width, p.height = cfg.Width, cfg.Height
 	for range cfg.Buffers {
@@ -236,6 +247,15 @@ func (p *Presenter) signalCallback() {
 	p.signal()
 }
 
+// frameGeneration returns the playback generation stamped on a new frame.
+func (p *Presenter) frameGeneration() uint64 {
+	if p.generationFn == nil {
+		return 0
+	}
+
+	return p.generationFn()
+}
+
 func (p *Presenter) signal() {
 	select {
 	case p.wake <- struct{}{}:
@@ -287,10 +307,11 @@ func (p *Presenter) run() {
 		generation := p.generation.Load()
 		free := p.free
 		frame := &Frame{
-			Pixels: buffer,
-			Width:  p.width,
-			Height: p.height,
-			Stride: 4 * p.width,
+			Pixels:     buffer,
+			Width:      p.width,
+			Height:     p.height,
+			Stride:     4 * p.width,
+			Generation: p.frameGeneration(),
 			release: func(pixels []byte) {
 				if p.generation.Load() != generation {
 					return
