@@ -49,7 +49,7 @@ func (f *fakeFrameRenderer) Update() bool {
 	return f.updates
 }
 
-func (f *fakeFrameRenderer) RenderRGBA(width, height, stride int, dst []byte) error {
+func (f *fakeFrameRenderer) RenderRGBA(_, _, _ int, dst []byte) error {
 	f.mu.Lock()
 	err := f.err
 	f.renders++
