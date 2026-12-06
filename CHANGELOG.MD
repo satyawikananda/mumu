@@ -3,6 +3,14 @@
 All notable changes to Mumu TV are recorded here. Versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- Experimental Windows and Linux software video presentation behind the
+  `mumu_swpresent` build tag. Default builds still refuse Play until the target
+  playback evidence is recorded.
+
 ## [0.1.0]
 
 Mumu TV's first release targets Apple Silicon Macs running macOS 13 or later.
