@@ -113,6 +113,25 @@ func (a *App) resizeRender(snapshot player.Snapshot) {
 	}
 }
 
+// resetPicture clears the previous episode's last frame before a new load. The
+// page hides the picture while loading, but the held frame would otherwise show
+// for one decode interval when the new state becomes playing.
+func (a *App) resetPicture() {
+	a.mu.Lock()
+	bitmap := a.picture
+	a.mu.Unlock()
+
+	if bitmap == nil {
+		return
+	}
+	bitmap.Update(image.NewRGBA(image.Rect(
+		0,
+		0,
+		softwareInitialWidth,
+		softwareInitialHeight,
+	)))
+}
+
 // clearPictures releases the bitmap from both pages. The surface must be
 // closed first so no queued frame can publish into it afterwards.
 func (a *App) clearPictures() {

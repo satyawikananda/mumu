@@ -532,8 +532,15 @@ func (a *App) selectWatchChannel(key string) {
 // playerSnapshot receives controller state off the UI thread.
 func (a *App) playerSnapshot(snapshot player.Snapshot) {
 	a.mu.Lock()
+	previousGeneration := a.media.snapshot.Generation
 	a.media.snapshot = snapshot
 	a.mu.Unlock()
+
+	if snapshot.Generation != previousGeneration {
+		// A new episode must not show the previous channel's held bitmap while
+		// its first frame decodes. Queue the clear before the page rebuild.
+		a.publish(a.resetPicture)
+	}
 
 	a.resizeRender(snapshot)
 	a.logPlaybackAudio(snapshot)
