@@ -94,7 +94,7 @@ const presentationUnavailableMessage = "Video presentation is not supported on t
 // newWatchEngine refuses audio-only playback in the product. Headless tests
 // use the libmpv engine directly, independently of presentation support.
 func newWatchEngine(output string, volume int) (player.Engine, error) {
-	if !video.Supported() {
+	if video.Available() == video.ModeUnsupported {
 		return nil, video.ErrUnsupported
 	}
 	return newPlaybackEngine(output, volume)
@@ -187,8 +187,8 @@ func (a *App) playerController() (*player.Controller, error) {
 // silently even when the controller reports a different volume.
 func (a *App) openPlayer() (*player.Controller, error) {
 	output := "null"
-	surfaceSupported := video.Supported()
-	if surfaceSupported {
+	presentation := video.Available()
+	if presentation != video.ModeUnsupported {
 		output = "libmpv"
 	}
 
@@ -209,7 +209,7 @@ func (a *App) openPlayer() (*player.Controller, error) {
 	)
 
 	var surface video.Surface
-	if surfaceSupported {
+	if presentation == video.ModeNative {
 		renderer, ok := engine.(player.Renderer)
 		if ok {
 			surface, err = video.New(renderer)

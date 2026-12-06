@@ -7,11 +7,40 @@ import (
 	"mumu/internal/player"
 )
 
+// Mode reports how this build can present video.
+type Mode uint8
+
+const (
+	// ModeUnsupported reports a build without a video presentation path.
+	ModeUnsupported Mode = iota
+	// ModeNative reports a build with a retained native video surface.
+	ModeNative
+	// ModeSoftware reports a build that publishes decoded RGBA frames into a
+	// UI bitmap.
+	ModeSoftware
+)
+
+// String returns a stable label for logs and tests.
+func (m Mode) String() string {
+	switch m {
+	case ModeNative:
+		return "native"
+	case ModeSoftware:
+		return "software"
+	default:
+		return "unsupported"
+	}
+}
+
 // Surface errors.
 var (
-	// ErrUnsupported reports a platform without a native video surface.
-	ErrUnsupported = errors.New("video: native video surface is unsupported on this platform")
-	// ErrNotMainThread reports a surface call from another goroutine. AppKit
+	// ErrUnsupported reports a platform without a video presentation path.
+	ErrUnsupported = errors.New("video: video presentation is unsupported on this platform")
+	// ErrPresentation reports that the selected presentation path could not
+	// start. The caller must treat the session as failed instead of playing
+	// audio without a picture.
+	ErrPresentation = errors.New("video: presentation could not start")
+	// ErrNotMainThread reports a surface call from another goroutine. Native
 	// widget work must run on the main thread.
 	ErrNotMainThread = errors.New("video: native surface must be used from the main thread")
 	// ErrClosed reports use after Close.
@@ -92,11 +121,19 @@ func New(renderer player.Renderer) (Surface, error) {
 	return newSurface(renderer)
 }
 
-// Supported reports whether this build carries a native video surface. Callers
-// use it to choose the engine's video output before creating the engine,
-// because "libmpv" is only meaningful with a drawable.
-func Supported() bool {
-	return surfaceSupported
+// Available reports how this build can present video. Callers use it to choose
+// the engine's video output before creating the engine, because "libmpv" is
+// only meaningful with a presentation path.
+func Available() Mode {
+	return availableMode()
+}
+
+// RenderSizer is implemented by a surface whose render size follows the
+// decoded source instead of a native window box.
+type RenderSizer interface {
+	// SetRenderSize changes the render size. Implementations clamp the size to
+	// their configured limits and are idempotent for an unchanged size.
+	SetRenderSize(width, height int) error
 }
 
 // Fit returns the largest rectangle of the given aspect ratio centred in area.
