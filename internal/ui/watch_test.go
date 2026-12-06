@@ -802,19 +802,36 @@ func pictureBitmap(width, height int, fill color.RGBA) *ui.Bitmap {
 // so a window pixel of it can only come from the software picture.
 var pictureGreen = color.RGBA{R: 0, G: 255, B: 0, A: 255}
 
-// hasPicturePixel reports whether the window shows the software picture
-// anywhere, including under a scrim or a dim.
-func hasPicturePixel(img *image.RGBA) bool {
+// pictureBounds returns the window pixels that show the software picture and
+// whether it paints any, including under a scrim or a dim.
+func pictureBounds(img *image.RGBA) (image.Rectangle, bool) {
+	bounds := image.Rectangle{}
+	found := false
 	for y := img.Rect.Min.Y; y < img.Rect.Max.Y; y++ {
 		for x := img.Rect.Min.X; x < img.Rect.Max.X; x++ {
 			p := img.RGBAAt(x, y)
-			if p.G >= 140 && p.R <= 70 && p.B <= 70 {
-				return true
+			if p.G < 140 || p.R > 70 || p.B > 70 {
+				continue
 			}
+			if !found {
+				bounds = image.Rect(x, y, x+1, y+1)
+				found = true
+
+				continue
+			}
+			bounds = bounds.Union(image.Rect(x, y, x+1, y+1))
 		}
 	}
 
-	return false
+	return bounds, found
+}
+
+// hasPicturePixel reports whether the window shows the software picture
+// anywhere, including under a scrim or a dim.
+func hasPicturePixel(img *image.RGBA) bool {
+	_, found := pictureBounds(img)
+
+	return found
 }
 
 // A software-rendered picture shows under the chrome in the states that
@@ -827,6 +844,7 @@ func TestWatchPictureStates(t *testing.T) {
 	}{
 		{name: "playing", state: WatchState{Kind: WatchPlaying, Channel: "Metro TV", Live: true}, want: true},
 		{name: "paused", state: WatchState{Kind: WatchPaused, Channel: "Metro TV", Live: true}, want: true},
+		{name: "playing paused flag", state: WatchState{Kind: WatchPlaying, Channel: "Metro TV", Live: true, Paused: true}, want: true},
 		{name: "buffering", state: WatchState{Kind: WatchBuffering, Channel: "Metro TV", Live: true}, want: true},
 		{name: "loading", state: WatchState{Kind: WatchLoading, Channel: "Metro TV"}},
 		{name: "error", state: WatchState{Kind: WatchError, Channel: "Metro TV", Error: "Failed."}},
@@ -850,6 +868,55 @@ func TestWatchPictureStates(t *testing.T) {
 	}
 }
 
+// A picture keeps its aspect ratio instead of stretching: Fit(Contain)
+// centers a portrait frame and leaves the backdrop showing beside it.
+func TestWatchPictureContainFit(t *testing.T) {
+	w := NewWatch()
+	w.SetState(WatchState{Kind: WatchPlaying, Channel: "Metro TV", Live: true})
+	w.SetPicture(pictureBitmap(8, 18, pictureGreen))
+
+	tt := watchPage(w, 1280, 720)
+	bounds, ok := pictureBounds(tt.Image())
+	if !ok {
+		t.Fatal("picture missing")
+	}
+	// 8×18 into 1280×720 keeps its ratio at 40×: 320×720, centered at x 480.
+	if bounds.Min.X != 480 || bounds.Max.X != 800 {
+		t.Fatalf("picture x range = %d..%d, want the centered 480..800", bounds.Min.X, bounds.Max.X)
+	}
+	if bounds.Min.X == 0 || bounds.Max.X == 1280 {
+		t.Fatalf("picture x range = %d..%d, want it narrower than the window", bounds.Min.X, bounds.Max.X)
+	}
+}
+
+// Moving the one surface into the floating window hides the software picture
+// and shows the placeholder; returning draws the same picture again.
+func TestWatchPicturePiPTransition(t *testing.T) {
+	w := NewWatch()
+	w.SetState(WatchState{Kind: WatchPlaying, Channel: "Metro TV", Live: true})
+	w.SetPicture(pictureBitmap(32, 18, pictureGreen))
+
+	tt := watchPage(w, 1280, 720)
+	if !hasPicturePixel(tt.Image()) {
+		t.Fatal("picture missing while the page plays")
+	}
+
+	w.SetState(WatchState{Kind: WatchPlaying, Channel: "Metro TV", Live: true, PiPActive: true})
+	tt.Frame()
+	if hasPicturePixel(tt.Image()) {
+		t.Fatal("picture stayed beside the floating player")
+	}
+	if !tt.HasText("Playing in Picture-in-Picture") {
+		t.Fatalf("texts %q, want the floating placeholder", tt.Texts())
+	}
+
+	w.SetState(WatchState{Kind: WatchPlaying, Channel: "Metro TV", Live: true})
+	tt.Frame()
+	if !hasPicturePixel(tt.Image()) {
+		t.Fatal("picture did not come back with the session")
+	}
+}
+
 // A picture never takes the pointer: the chrome and the stage below it still
 // receive clicks.
 func TestWatchPictureKeepsChromeInput(t *testing.T) {
@@ -862,12 +929,16 @@ func TestWatchPictureKeepsChromeInput(t *testing.T) {
 	tt := watchPage(w, 1280, 720)
 
 	// A press on the picture itself is the stage's, so it reveals the
-	// chrome as any other press over the video does.
+	// chrome as any other press over the video does. The pointer is placed
+	// before the idle deadline, so only the press, not a move, can reveal it.
+	tt.Move(640, 360)
+	tt.Frame()
 	tt.Advance(watchIdleDelay)
 	if w.ChromeVisible() {
 		t.Fatal("chrome did not hide over the picture")
 	}
-	tt.ClickAt(640, 360)
+	tt.Press(640, 360)
+	tt.Release(640, 360)
 	tt.Frame()
 	if !w.ChromeVisible() {
 		t.Fatal("a press on the picture did not reach the stage")
