@@ -168,6 +168,31 @@ func TestPresenterSkipsWhenUpdateReportsNoFrame(t *testing.T) {
 	}
 }
 
+func TestPresenterStampsFrameGeneration(t *testing.T) {
+	renderer := newFakeRenderer()
+	renderer.render.setUpdates(true)
+	presenter, err := New(renderer, Config{
+		Width:      8,
+		Height:     6,
+		Generation: func() uint64 { return 7 },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := presenter.Close(); err != nil {
+			t.Errorf("close presenter: %v", err)
+		}
+	})
+
+	renderer.render.signal()
+	frame := waitFrame(t, presenter)
+	if frame.Generation != 7 {
+		t.Fatalf("generation = %d, want 7", frame.Generation)
+	}
+	frame.Release()
+}
+
 func TestPresenterDropsWhenNoBufferIsFree(t *testing.T) {
 	renderer := newFakeRenderer()
 	renderer.render.setUpdates(true)
