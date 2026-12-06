@@ -211,6 +211,12 @@ keeps all pointer input. See [Video surface](docs/architecture/video-surface.md)
   native loader, ABI, header and address-policy tests on their own runners
   before the adapter is claimed. Headless success does not satisfy the macOS
   presentation gate, and no Windows/Linux video presentation exists yet.
+- **Software-rendering spike (#55):** `cmd/swspike` and `internal/video/sw` are
+  experimental. Their GO/CONDITIONAL GO/NO-GO per platform is recorded in
+  [ADR 0001](docs/architecture/adr/0001-software-rendering.md); until the
+  Windows 11 and Ubuntu 24.04 runs are recorded, production presentation stays
+  unsupported on those platforms. Compilation or a headless SW test is not a
+  player-window result.
 - **Foundation:** bootstrap, native shell, playback controller and SQLite.
 - **Sources:** M3U parser, bounded network policy, community catalog and source
   management.
@@ -229,6 +235,7 @@ Repository tree:
 
 ```text
 cmd/mumu/             # Application entry point: wiring and Run only
+cmd/swspike/          # Experimental #55 software-rendering spike; not a product path
 internal/app/         # Composition root, window, cancellation, background jobs
 internal/ui/          # Native shell, semantic tokens, fonts, icons and shared components
 internal/player/      # Playback controller, state machine and Engine port
@@ -236,6 +243,7 @@ internal/player/libmpv/  # libmpv adapter (darwin/arm64, windows/amd64, linux/am
 internal/player/libmpv/library/  # libmpv search order, testable without a dylib
 third_party/go-mpv/   # pinned binding, patched for an explicit runtime loader
 internal/video/       # Native surface presentation boundary
+internal/video/sw/    # Software frame pool/presenter for the #55 spike
 internal/catalog/     # Channel domain, identity, validation and provider boundary
 internal/netguard/    # Bounded HTTP client and untrusted-URL policy
 internal/playlist/    # M3U parsing, content detection and source loading

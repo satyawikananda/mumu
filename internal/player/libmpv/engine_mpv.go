@@ -65,6 +65,12 @@ type Engine struct {
 	renderMu sync.Mutex           //nolint:unused // darwin-only renderer state
 	render   player.FrameRenderer //nolint:unused // darwin-only renderer state
 
+	// softwareMu and software are used by render_software.go on every
+	// supported target. Unsupported builds keep the same Engine type without
+	// the adapter.
+	softwareMu sync.Mutex
+	software   player.SoftwareFrameRenderer
+
 	mu                sync.Mutex
 	pendingGeneration uint64
 	activeGeneration  uint64

@@ -174,6 +174,9 @@ type Watch struct {
 
 	// mark is the app's decoded brand bitmap for the connecting screen.
 	mark *ui.Bitmap
+	// picture is the software-rendered frame the app shows in place of a
+	// native video surface, nil when the platform presents the video itself.
+	picture *ui.Bitmap
 	// hintsFor supplies the shell's scoped shortcut hints.
 	hintsFor func(limit int) []Hint
 
@@ -229,6 +232,12 @@ func NewWatch() *Watch {
 
 // SetMark gives the connecting screen the app's decoded brand bitmap.
 func (w *Watch) SetMark(mark *ui.Bitmap) { w.mark = mark }
+
+// SetPicture gives the page a software-rendered frame to draw under the
+// chrome, and nil takes it away. A native video surface still shows its own
+// picture; this path exists for platforms that render frames into a bitmap.
+// Call it on the MyGo main thread.
+func (w *Watch) SetPicture(picture *ui.Bitmap) { w.picture = picture }
 
 // SetHints supplies the shell's scoped shortcut hints for the hint bar.
 func (w *Watch) SetHints(fn func(limit int) []Hint) { w.hintsFor = fn }
@@ -533,6 +542,8 @@ func (w *Watch) playScreen(c *ui.Context, _ *ui.Theme) {
 	if w.state.PiPActive {
 		w.backdrop(c, vt)
 		w.pipPlaceholder(c, vt)
+	} else {
+		w.pictureLayer(c)
 	}
 
 	if w.chromeVisible {
@@ -549,6 +560,29 @@ func (w *Watch) playScreen(c *ui.Context, _ *ui.Theme) {
 		w.pauseOverlay(c, vt, metrics)
 	case WatchBuffering:
 		w.bufferOverlay(c, vt, metrics)
+	}
+}
+
+// pictureLayer paints a software-rendered frame across the video area. It
+// sits above the box the app places a native surface over and below every
+// chrome layer, fits the frame's aspect ratio into the box, and takes no
+// input so the stage still sees every press.
+func (w *Watch) pictureLayer(c *ui.Context) {
+	if w.picture == nil || !w.pictureState() {
+		return
+	}
+
+	ui.Image(c, w.picture).Absolute().Fill().Fit(ui.Contain).IgnoreInput(true)
+}
+
+// pictureState reports a session kind that has a frame to show. Loading,
+// terminal and idle screens keep their own stage instead.
+func (w *Watch) pictureState() bool {
+	switch w.kind() {
+	case WatchPlaying, WatchPaused, WatchBuffering:
+		return true
+	default:
+		return false
 	}
 }
 

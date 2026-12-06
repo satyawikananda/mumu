@@ -72,6 +72,84 @@ prove the headless engine, loader, proxy and control paths only; they do not
 prove a Windows or Linux player window. Manual macOS window playback and PiP
 were not re-run for this issue.
 
+## Software-rendering spike (#55)
+
+The software render port and the isolated `cmd/swspike` were exercised on the
+same Mac. This is supplementary evidence: it is not a Windows or Linux GUI run,
+and it does not select the production presentation path. The target decision is
+in [ADR 0001](adr/0001-software-rendering.md).
+
+| Item | Value |
+|---|---|
+| OS / architecture | macOS 27.0.1 / arm64 |
+| Hardware | MacBook Air, Apple M3, 8 GB |
+| Go / MyGo | 1.27.3 / 0.9.0 |
+| Runtime | pinned LGPL libmpv 0.42.0, FFmpeg 9.0.2, client API 2.6 |
+| Video output | `vo=libmpv`, software render context (`sw`, `rgb0`) |
+| Fixture | `tools/hlsfixture`, original synthetic H.264/AAC |
+
+Automated gate:
+
+```sh
+MUMU_MPV_LIBRARY="$PWD/build/issue54-runtime" \
+MUMU_MPV_INCLUDE="$PWD/build/runtime-src/mpv-0.42.0/include" \
+  bash packaging/qa/test-headless.sh
+```
+
+`TestIntegrationSoftwareRender` passed in that run: the fixture reported
+`160x90`, three rendered frames and 16 distinct colors, all pixels opaque. The
+headless script now requires this test on macOS, Linux AMD64 and Windows AMD64.
+That test proves the SW context and pixels only; it opens no window.
+
+Spike runs below are 20 s, muted, one fixture at a time, `--render-size source`.
+Cadence is presented frames over the time from first presentation to finish.
+
+| Case | Cadence | CPU (one core) | Peak RSS | Render avg / p95 | Drops (no-free / coalesced) |
+|---|---:|---:|---:|---:|---:|
+| 720p60 | 60.0 fps | 81.3% | 209.7 MB | 16.65 / 20.49 ms | 0 / 2 |
+| 1080p30 | 29.1 fps | 88.1% | 235.4 MB | 33.30 / 47.99 ms | 0 / 2 |
+| 1080p60 | 40.1 fps | 118.5% | 264.0 MB | 25.44 / 39.58 ms | 0 / 2 |
+| 1080p60, render 1280x720 | 38.3 fps | 102.6% | 217.7 MB | 24.18 / 37.81 ms | 1 / 3 |
+| 1080p30, 10 min soak | 28.1 fps | 86.7% | 222.0 MB | 33.57 / 38.96 ms | 9 / 35 |
+
+Observed on this host:
+
+- The 10-minute 1080p30 soak presented 16,846 frames, 9 no-free drops
+  (0.05%), 35 coalesced wakeups, media time 597.2 s over 600 s wall, and main-thread
+  heartbeat p95 0.09 ms / max 1.7 ms. The 20 transfers spanned 22 s to
+  403 s with one generation and one episode. Its 28.1 fps cadence is 6.3% below
+  the 30 fps source, so the soak misses the provisional ±5% cadence rule even
+  though the drop, CPU, RSS and heartbeat results pass.
+- 20 automated Watch/PiP transfers kept one generation and one episode, one
+  presenter and one render context. There was no deliberate stream reload.
+- Pause held the last bitmap frame and stopped audio. The spike uses the same
+  controller resume path already verified in production; it adds no seek or
+  reload path.
+- The overlay, scrims and transport controls rendered above the moving picture;
+  a paused capture shows readable chrome. Actual pointer clicks over the picture
+  remain a manual check (the UI tester covers hit testing without a real window).
+- A 10 s run with four transfers recorded main-thread heartbeat p95 0.08 ms and
+  max 176 ms; the 10-minute soak recorded p95 0.09 ms and max 1.7 ms. The one-off
+  startup/window-creation sample is excluded from the steady-state picture. The
+  queued callback metric is a stall proxy, not an input-latency measurement.
+- The floating panel's real screen output showed its icons and labels correctly.
+  `Window.CapturePage` of that panel produced glyph placeholders twice, so panel
+  text must be evidenced with an OS screenshot, not the content capture.
+- 1080p60 did not meet cadence; lowering the render size to 1280x720 did not
+  recover it. The software decode/render pipeline is the limit on this host.
+
+Pending target evidence, not claimed:
+
+| Target | Session | Status |
+|---|---|---|
+| Windows 11 x64 | win32 | not run |
+| Ubuntu 24.04 x64 | X11 | not run |
+| Ubuntu 24.04 x64 | Wayland | not run |
+
+No Windows or Linux player window, overlay, resize, fullscreen, DPI, PIP or
+compositor result exists in this repository yet. Cross-compilation and the
+headless SW test are not substitutes for those runs.
+
 ## Verified behavior
 
 - Native MyGo window with embedded libmpv video; no WebView and no external mpv
@@ -90,6 +168,8 @@ were not re-run for this issue.
 ## Known gaps
 
 - No 60-minute or longer soak run with recorded results.
+- No Windows or Linux software-rendering player window, overlay or compositor
+  evidence yet; see ADR 0001.
 - No per-process GPU, energy or thermal attribution.
 - No frame-perfect presentation or zero-copy rendering claim.
 - No broad codec, provider, DRM or authenticated-source coverage.

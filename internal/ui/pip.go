@@ -57,12 +57,22 @@ type PiP struct {
 	OnTogglePause func()
 	// OnRetry reloads the active channel after a terminal failure.
 	OnRetry func()
+
+	// picture is the software-rendered frame the app shows instead of a
+	// native video surface, nil when the platform presents the video itself.
+	picture *ui.Bitmap
 }
 
 // NewPiP returns an empty mini player with its chrome showing.
 func NewPiP() *PiP {
 	return &PiP{chromeVisible: true}
 }
+
+// SetPicture gives the mini player a software-rendered frame to draw under
+// the chrome, and nil takes it away. A native video surface still shows its
+// own picture; this path exists for platforms that render frames into a
+// bitmap. Call it on the MyGo main thread.
+func (p *PiP) SetPicture(picture *ui.Bitmap) { p.picture = picture }
 
 // SetState shows state.
 func (p *PiP) SetState(state PiPState) {
@@ -127,6 +137,8 @@ func (p *PiP) View(c *ui.Context, _ *ui.Theme) {
 		} else {
 			p.wasHovered = hovered
 		}
+
+		p.pictureLayer(c)
 
 		if p.detached() {
 			// No frame to show: paint the stage rather than the desktop.
@@ -198,6 +210,17 @@ func (p *PiP) retry() {
 
 // detached reports that the surface has no picture, so the stage must paint.
 func (p *PiP) detached() bool { return p.CanRetry() }
+
+// pictureLayer paints a software-rendered frame across the floating window.
+// It sits under the dim, the chrome and the state cards, and takes no input,
+// so the transparent canvas keeps the drag and the press.
+func (p *PiP) pictureLayer(c *ui.Context) {
+	if p.picture == nil || p.detached() {
+		return
+	}
+
+	ui.Image(c, p.picture).Absolute().Fill().Fit(ui.Contain).IgnoreInput(true)
+}
 
 // pinned reports states that keep the chrome up regardless of the idle timer.
 func (p *PiP) pinned() bool {

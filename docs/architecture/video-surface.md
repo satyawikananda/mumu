@@ -197,3 +197,7 @@ the headless engine is unaffected.
 The surface does not create a second player, implement PiP window policy,
 provide a software or Metal fallback, or claim sustained frame delivery. `Fit`
 is a helper only; mpv keeps its own aspect handling inside the returned frame.
+
+The cross-platform software-rendering experiment is separate: it lives in
+`internal/video/sw` and `cmd/swspike` and publishes RGBA frames through a MyGo
+bitmap. Its platform decision is [ADR 0001](adr/0001-software-rendering.md).

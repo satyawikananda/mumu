@@ -30,7 +30,7 @@ Silicon models, Intel Macs or other macOS versions.
 | Formatting | `gofmt -l ./cmd ./internal third_party/go-mpv` |
 | Vendored binding | `cd third_party/go-mpv && go vet ./... && go test ./...` |
 | Lint | `golangci-lint run ./cmd/... ./internal/...` |
-| Headless engine and loader | `MUMU_MPV_LIBRARY=<dir> MUMU_MPV_INCLUDE=<dir> bash packaging/qa/test-headless.sh` |
+| Headless engine, loader and software render | `MUMU_MPV_LIBRARY=<dir> MUMU_MPV_INCLUDE=<dir> bash packaging/qa/test-headless.sh` |
 | Bundle | `make package` |
 | Bundle gate | `packaging/macos/verify-app.sh` |
 | Cross-build | `GOOS=<os> GOARCH=<arch> CGO_ENABLED=0 go build ./...` |
@@ -100,6 +100,103 @@ artifacts. The macOS ARM64 job runs in `.github/workflows/ci.yml` after
 - Fetch the release DMG with `curl`, verify `SHA256SUMS`, attach quarantine with
   `xattr -w com.apple.quarantine 0081` and confirm the Open Anyway flow.
 - Confirm a clean second Mac without Homebrew can launch the app.
+
+### Software-rendering spike (Windows/Linux)
+
+The step-by-step acceptance checklist is
+[swspike-manual-checklist.md](swspike-manual-checklist.md).
+
+This is the issue #55 experiment, not a production player. It requires Go
+1.27.3, the pinned libmpv runtime (or a runtime whose client API is 2.1 or
+newer), and FFmpeg for the synthetic fixture. Linux also needs the GTK 3
+runtime that MyGo uses; Windows needs no extra MyGo runtime.
+
+Build from source in the repository root:
+
+```sh
+# Windows PowerShell
+go build -o build/swspike.exe ./cmd/swspike
+
+# Linux
+go build -o build/swspike ./cmd/swspike
+```
+
+If the machine has no matched native runtime, the CI-only builder can produce
+one from the pinned sources. It targets Linux AMD64 and Windows AMD64 only:
+
+```sh
+bash packaging/qa/build-headless-runtime.sh
+# Linux
+export MUMU_MPV_LIBRARY="$PWD/build/headless-runtime/lib"
+# Windows MSYS2
+export MUMU_MPV_LIBRARY="$(cygpath -w "$PWD/build/headless-runtime/lib")"
+```
+
+Start one fixture and leave it running. Use one fixture at a time: several
+ffmpeg generators distort the CPU measurements.
+
+```sh
+# 720p30; change resolution/rate for each matrix row.
+go run ./tools/hlsfixture -resolution 720 -rate 30 -port 18765 -seconds 3600
+```
+
+In a second terminal, run the spike with an explicit runtime path:
+
+```sh
+# Linux
+MUMU_MPV_LIBRARY=/path/to/libmpv-directory \
+  ./build/swspike \
+  --url http://127.0.0.1:18765/index.m3u8 \
+  --duration 60s --transfers 20 --transfer-interval 500ms \
+  --json build/sw-evidence/linux-x11-720p30.json \
+  --capture build/sw-evidence/linux-x11-720p30.png
+
+# Windows PowerShell
+$env:MUMU_MPV_LIBRARY = "C:\path\to\libmpv-directory"
+.\build\swspike.exe --url http://127.0.0.1:18765/index.m3u8 `
+  --duration 60s --transfers 20 --transfer-interval 500ms `
+  --json build\sw-evidence\windows-720p30.json `
+  --capture build\sw-evidence\windows-720p30.png
+```
+
+Matrix: 720p and 1080p at 25, 30 and 60 fps; 60 s per case, then one 1080p30
+soak of at least 10 minutes. Run on Windows 11 x64, Ubuntu 24.04 X11 and Ubuntu
+24.04 Wayland. On Linux, select the session explicitly with `GDK_BACKEND=x11` or
+`GDK_BACKEND=wayland`; the JSON records `session_type` and `gdk_backend`. Record the session type (`win32`, `x11`, `wayland`), GPU, driver,
+CPU and RAM beside the JSON files. Set `MUMU_SPIKE_GPU` to the GPU and driver
+string so it lands in the JSON. The spike records `video_output`, cadence,
+drops, render timings, CPU, RSS, main-thread heartbeat and transfer generations.
+
+`--render-size source` starts the render context at a provisional 1280x720
+because libmpv does not report the decoded size until a render context exists,
+then resizes once to the source dimensions. The JSON records the actual
+`render_width` and `render_height`.
+
+Use `--pause-at 5s` to hold a frame and keep the chrome visible for a screenshot,
+and `--resume-at 8s` to prove the controller returns to the live edge.
+Use `--video-output null` for a decode-only baseline. Use `--audio-output null`
+for a first smoke on a machine without an audio device, then repeat unmuted for
+the audio result. Use `--debug` when a run does not reach the first frame. A
+skipped or cross-compiled run is not evidence.
+
+Do not use `Window.CapturePage` output for floating-panel text: it produced
+glyph placeholders on macOS. Use an OS screenshot for the PiP chrome.
+
+Manual checks, recorded per run:
+
+1. Play the fixture; move the pointer to reveal chrome; click pause, mute,
+   Picture-in-Picture, return-to-window and close. Every control must respond
+   over moving video.
+2. Pause: the displayed frame must stay still and audio must stop. Resume must
+   return to the live edge, not seek back to the paused position.
+3. Resize the window through the three reference sizes and fullscreen/back.
+   The picture keeps its aspect ratio; the chrome stays aligned and clickable.
+4. Repeat with the OS scale at 100% and 125/150% (Windows and Linux). Record the
+   scale; check text, focus rings and pointer targets.
+5. Run `--transfers 20`; confirm the JSON has one generation/episode and no
+   audio stop. Open and close PiP by hand too.
+6. Capture the main window while paused and an OS-level screenshot of the PiP
+   chrome. Save them beside the JSON evidence.
 
 ## Known gaps
 
