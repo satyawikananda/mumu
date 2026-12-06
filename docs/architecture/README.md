@@ -22,6 +22,7 @@ details live in the linked documents.
 
 ```text
 cmd/mumu/                 application entry point
+cmd/swspike/              experimental software-rendering spike (#55)
 internal/app/             composition root, window lifecycle, background jobs
 internal/ui/              MyGo shell, pages, tokens, fonts and components
 internal/player/          playback state machine and Engine port
@@ -35,6 +36,10 @@ internal/sources/         catalog-to-storage mapping, built-in catalog and impor
 internal/logos/           bounded logo fetch, decode and cache
 internal/storage/         SQLite repositories and migrations
 ```
+
+The software-rendering spike is isolated: `cmd/swspike` and
+`internal/video/sw` exercise libmpv's software frame API without changing the
+macOS production surface. See [ADR 0001](adr/0001-software-rendering.md).
 
 Dependencies point inward: UI dispatches intents, the app coordinates work,
 `player` owns playback state, `video` owns presentation, and domain packages own

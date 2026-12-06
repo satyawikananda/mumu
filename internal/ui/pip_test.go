@@ -321,6 +321,129 @@ func TestPiPShortcuts(t *testing.T) {
 	})
 }
 
+// A software-rendered picture shows under the floating chrome in the states
+// that have a frame, and only there.
+func TestPiPPictureStates(t *testing.T) {
+	tests := []struct {
+		name  string
+		state PiPState
+		want  bool
+	}{
+		{name: "playing", state: PiPState{Channel: "TVRI", Live: true}, want: true},
+		{name: "paused", state: PiPState{Channel: "TVRI", Live: true, Paused: true}, want: true},
+		{name: "buffering", state: PiPState{Channel: "TVRI", Live: true, Recovery: WatchRecovery{Pending: true, RetryIn: 8 * time.Second}}, want: true},
+		{name: "error", state: PiPState{Channel: "TVRI", Error: "Failed."}},
+		{name: "terminal", state: PiPState{Channel: "TVRI", Recovery: WatchRecovery{Attempt: 3, Terminal: true}}},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			p := NewPiP()
+			p.SetState(tc.state)
+			p.SetPicture(pictureBitmap(32, 18, pictureGreen))
+
+			tt := pipPage(p, 640, 360)
+			if got := hasPicturePixel(tt.Image()); got != tc.want {
+				t.Fatalf("picture shown = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+// A picture goes away when the frame is lost, even though the app set one.
+func TestPiPPictureHidesWhenDetached(t *testing.T) {
+	tests := []struct {
+		name  string
+		state PiPState
+	}{
+		{name: "error", state: PiPState{Channel: "TVRI", Error: "The stream stopped."}},
+		{name: "terminal", state: PiPState{Channel: "TVRI", Recovery: WatchRecovery{Attempt: 3, Terminal: true}}},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			p := NewPiP()
+			p.SetState(PiPState{Channel: "TVRI", Live: true})
+			p.SetPicture(pictureBitmap(32, 18, pictureGreen))
+			tt := pipPage(p, 640, 360)
+			if !hasPicturePixel(tt.Image()) {
+				t.Fatal("picture missing before the frame was lost")
+			}
+
+			p.SetState(tc.state)
+			tt.Frame()
+			if hasPicturePixel(tt.Image()) {
+				t.Fatalf("picture stayed after %s", tc.name)
+			}
+		})
+	}
+}
+
+// The picture never takes the pointer: a control above it still clicks, and
+// a press on the picture itself still reaches the drag canvas.
+func TestPiPPictureKeepsCanvasInput(t *testing.T) {
+	p := NewPiP()
+	p.SetState(PiPState{Channel: "TVRI", Live: true})
+	p.SetPicture(pictureBitmap(32, 18, pictureGreen))
+	closed := 0
+	p.OnClose = func() { closed++ }
+
+	tt := pipPage(p, 640, 360)
+
+	// A press on the picture is still the canvas's, so the chrome it hid
+	// comes back on the next frame.
+	tt.Advance(pipIdleDelay)
+	if p.ChromeVisible() {
+		t.Fatal("chrome did not hide over the picture")
+	}
+	tt.ClickAt(320, 180)
+	tt.Frame()
+	if !p.ChromeVisible() {
+		t.Fatal("a press on the picture did not reach the drag canvas")
+	}
+
+	if err := tt.Click("Close Picture in Picture"); err != nil {
+		t.Fatal(err)
+	}
+	if closed != 1 {
+		t.Fatalf("close clicked %d times, want 1 with a picture under the chrome", closed)
+	}
+}
+
+// Without a picture the mini player keeps its transparent stage, as the
+// native surface path draws the frame itself.
+func TestPiPWithoutPicture(t *testing.T) {
+	p := NewPiP()
+	p.SetState(PiPState{Channel: "TVRI", Live: true})
+
+	tt := pipPage(p, 640, 360)
+	if hasPicturePixel(tt.Image()) {
+		t.Fatal("a mini player without a picture painted one")
+	}
+
+	// A later picture can be cleared again without changing the canvas.
+	p.SetPicture(pictureBitmap(32, 18, pictureGreen))
+	tt.Frame()
+	if !hasPicturePixel(tt.Image()) {
+		t.Fatal("a set picture did not show")
+	}
+	p.SetPicture(nil)
+	tt.Frame()
+	if hasPicturePixel(tt.Image()) {
+		t.Fatal("a nil picture kept painting the old frame")
+	}
+
+	tt.Advance(pipIdleDelay)
+	if p.ChromeVisible() {
+		t.Fatal("chrome did not hide over the empty canvas")
+	}
+	tt.ClickAt(320, 180)
+	tt.Frame()
+	if !p.ChromeVisible() {
+		t.Fatal("a press on the empty canvas did not reveal the chrome")
+	}
+}
+
 // Every state fits the three approved sizes.
 func TestPiPStatesAtSizes(t *testing.T) {
 	states := []struct {

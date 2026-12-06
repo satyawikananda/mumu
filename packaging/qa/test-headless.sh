@@ -21,10 +21,10 @@ fi
 export MUMU_MPV_TEST=1 MUMU_MPV_HEADER_TEST=1
 go version
 go test -json -count=1 -timeout=3m ./internal/player/libmpv \
-  -run '^TestIntegration(EngineCreateLoadStop|PlaybackHeaders|PlaybackAddressPolicy)$' \
+  -run '^TestIntegration(EngineCreateLoadStop|PlaybackHeaders|PlaybackAddressPolicy|SoftwareRender)$' \
   | tee build/native-evidence/engine.jsonl
 "$python" packaging/qa/check-native-tests.py build/native-evidence/engine.jsonl \
-  TestIntegrationEngineCreateLoadStop TestIntegrationPlaybackHeaders TestIntegrationPlaybackAddressPolicy
+  TestIntegrationEngineCreateLoadStop TestIntegrationPlaybackHeaders TestIntegrationPlaybackAddressPolicy TestIntegrationSoftwareRender
 (
   cd third_party/go-mpv
   go test -json -count=1 -timeout=3m ./... | tee ../../build/native-evidence/binding.jsonl
