@@ -22,7 +22,7 @@ No layer above the adapter calls libmpv directly.
 | Target | Engine | Video presentation | Product behavior |
 |---|---|---|---|
 | `darwin/arm64` | real libmpv | retained `NSOpenGLView` and render thread | Watch and PiP |
-| `windows/amd64`, `linux/amd64` | real libmpv, headless | none | Play refuses with an actionable error before loading a stream |
+| `windows/amd64`, `linux/amd64` | real libmpv | software bitmap **only** with `mumu_swpresent` | default: Play refuses; flagged build: Watch and PiP |
 | any other target | stub | none | the runtime is reported unavailable |
 
 Headless means the engine can create a client, decode into `vo=null`/`ao=null`,
@@ -32,6 +32,10 @@ with a window or enter PiP. The app therefore never exposes audio-only playback
 or records a channel as watched when presentation is unsupported. The shared
 engine depends on the `player.FrameRenderer` port, not on the macOS concrete
 renderer.
+
+The Windows/Linux software path is experimental and opt-in. A default build
+still refuses Play. Build it with `-tags=mumu_swpresent`; the flag does not
+change macOS, which keeps the native bridge.
 
 ## Native render bridge (macOS)
 
@@ -53,14 +57,46 @@ flowchart LR
   load, decoder or player.
 - MyGo keeps pointer input because the video view is placed under its surface.
 
+## Software bitmap bridge (Windows/Linux, experimental)
+
+The flagged path uses one libmpv software render context (`vo=libmpv`,
+`hwdec=no`) and one `ui.Bitmap` shared by Watch and PiP:
+
+```mermaid
+flowchart LR
+  UI[MyGo native UI] -->|bounded intents| C[libmpv control worker]
+  C --> D[One decoder and audio session]
+  D --> R[Presenter render goroutine]
+  R -->|RenderSW rgb0| B[One RGBA bitmap]
+  B --> W[Watch and PiP draw Fit Contain]
+  C -->|Window.Update| UI
+```
+
+- The presenter reuses three bounded buffers and drops a frame instead of
+  blocking the decoder when the UI is slow.
+- The app publishes on `Window.Update`; pixels stay held until the next
+  `Bitmap.Update`, then return to the pool.
+- The render size starts at 1280x720, follows the decoded source size once, and
+  is capped at 1920x1080 without upscaling.
+- Entering or leaving PiP only changes which page draws the bitmap. It never
+  calls `Play`, `loadfile` or creates a second render context.
+- Playback generation is stamped on each frame; a frame from a replaced channel
+  load is dropped.
+- A presentation start or renderer failure closes the session and offers Retry;
+  it never falls back to audio-only playback.
+
+This path is **not** validated on a Windows or Linux desktop yet. The default
+build still reports presentation unsupported.
+
 ## Threading
 
 | Goroutine | Responsibility |
 |---|---|
-| main (AppKit) | create, attach, detach, resize and close the native view |
+| main (AppKit or MyGo UI) | create, attach, detach, resize and close the presentation; publish frames |
 | render thread | make the GL context current, render, report swap, free |
+| software presenter | render RGBA frames, coalesce wakeups, drop when no buffer is free |
 | libmpv pump | every client API call, event wait and property poll |
-| callback thread | signal the render thread through one non-blocking channel |
+| callback thread | signal the render thread or presenter through one non-blocking channel |
 
 Drawing and client control never share a goroutine. Native attachment and
 rendering are guarded by a Go mutex and a native CGL context lock. The context is
@@ -161,9 +197,11 @@ See [macOS packaging](../release/macos.md) for the pinned runtime and
 - Live streams are not assumed seekable. Pause holds a frame and stops audio, but
   a small residual network read remains while paused.
 - Codec and provider coverage is not universal.
-- Windows and Linux have no video presentation. Their headless tests prove the
-  engine, loader and media proxy, not a window, resizing or PiP.
-- Release packaging remains macOS-only. A headless build is not a supported
-  desktop release on Windows or Linux.
+- Windows and Linux have no default video presentation. Their headless tests
+  prove the engine, loader and media proxy, not a window, resizing or PiP. The
+  flagged software bitmap path adds code and unit coverage but has no target GUI
+  evidence yet.
+- Release packaging remains macOS-only. A headless or flagged Windows/Linux
+  build is not a supported desktop release, and no 1080p60 claim is made.
 
 See [Validation](validation.md) for the tested configuration and remaining gaps.

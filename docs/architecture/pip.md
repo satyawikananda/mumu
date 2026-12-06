@@ -1,8 +1,9 @@
 # Picture-in-Picture presentation
 
-PiP is a presentation change of the existing playback session. It moves the
-retained video view into a floating native window; it does not create a second
-player, decoder or preview.
+PiP is a presentation change of the existing playback session. On macOS it
+moves the retained video view into a floating native window; on the flagged
+Windows/Linux path it keeps the one bitmap and changes which page draws it. It
+does not create a second player, decoder or preview.
 
 Related code: `internal/video`, `internal/app/pip.go`, `internal/ui/pip.go`.
 Rendering bridge: [video surface](video-surface.md). Watch states:
@@ -14,8 +15,9 @@ PiP is a presentation change, not a second player. Entering or leaving PiP:
 
 - never calls `Play`, `loadfile` or `New`;
 - never creates a second controller, decoder, render context or native view;
-- moves the retained view with `Surface.Attach` and keeps the same libmpv
-  session, stream and audio.
+- moves the retained view, or keeps the one software bitmap and changes the
+  presenting page, with `Surface.Attach`; the libmpv session, stream and audio
+  stay the same.
 
 `internal/video.Presentation` is the only state:
 
@@ -25,9 +27,10 @@ stopped is terminal during shutdown
 ```
 
 `Surface.Detach` (leaving Watch for another page, or a state that shows an
-overlay) is a separate transition from a PiP transfer: PiP always moves the view
-with `Attach`, and both paths reuse the same retained view, context, render
-context and render thread.
+overlay) is a separate transition from a PiP transfer: PiP always calls
+`Attach`, and both paths reuse the same surface, render context and render
+thread. A native surface moves one retained view; a bitmap surface keeps the
+same bitmap for both pages.
 
 Inside PiP the view follows the same playback rule as the main window: it is
 attached while the player reports `playing`, `buffering` or `paused`, and
@@ -185,7 +188,9 @@ Automated:
   tests cover the local mute override, restoration and chrome states.
 - `go test -race ./...`, `go vet ./...` and `go tool mygo vet .` pass locally;
   golangci-lint runs in CI; linux/amd64 and darwin/amd64 cross-builds stay green.
-  Windows/Linux engine builds are headless and cannot exercise PiP.
+  Windows/Linux engine builds are headless by default; the `mumu_swpresent`
+  software path has unit coverage but cannot exercise PiP without a target GUI
+  run.
 
 Native macOS smoke test with the current build:
 

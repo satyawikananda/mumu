@@ -1,26 +1,31 @@
-# Native video surface
+# Video presentation
 
-The native render port lives in `internal/player`; the darwin adapter lives in
-`internal/video`. Watch and PiP screens live in `internal/ui` and `internal/app`.
-The render bridge uses a retained `NSOpenGLView` under the MyGo surface. macOS
-OpenGL is deprecated, so the adapter stays isolated and replaceable.
+The presentation port lives in `internal/player`; its implementations live in
+`internal/video`. Watch and PiP screens live in `internal/ui`, and `internal/app`
+chooses and owns the one implementation. macOS uses a retained `NSOpenGLView`
+under the MyGo surface. Windows/Linux can use a software bitmap behind the
+`mumu_swpresent` build tag. macOS OpenGL is deprecated, so the native adapter
+stays isolated and replaceable.
 
 ## Ownership
 
 ```text
-ui (MyGo)        dispatches intents, never touches GL
-  └─ app         composition root: creates engine, controller, surface
+ui (MyGo)        dispatches intents, never touches GL or pixels
+  └─ app         composition root: chooses native or bitmap presentation
        ├─ player.Controller        playback state machine (one session)
-       ├─ player.Renderer/FrameRenderer   render port
-       └─ video.Surface            retained native view + one render thread
+       ├─ player.Renderer/FrameRenderer   native render port
+       ├─ player.SoftwareRenderer         software render port
+       └─ video.Surface            retained native view or bitmap presenter
 ```
 
-- `player` declares the port and imports nothing native.
-- `libmpv` implements the port on the existing client. One engine keeps one
+- `player` declares the ports and imports nothing native.
+- `libmpv` implements the ports on the existing client. One engine keeps one
   client and at most one render context; nothing creates a second decoder, a
   second stream load or an external process.
-- `video` owns the retained `NSOpenGLView`, its `NSOpenGLContext` and the drawing
-  thread. It never calls the engine synchronously.
+- The native adapter owns the retained `NSOpenGLView`, its `NSOpenGLContext` and
+  the drawing thread.
+- The software adapter owns the bounded frame pump around `internal/video/sw`
+  and never calls the engine synchronously.
 
 ## Threading
 
@@ -41,7 +46,7 @@ with the Go mutex alone. Lock order is always Go mutex, then CGL.
 The context is made current before each render, and after every drawable
 change, because `clearDrawable`/`setView:` detach it.
 
-## Attach and Detach
+## Attach and Detach (native)
 
 `Surface` has two drawable transitions, and neither changes the session:
 
@@ -102,6 +107,27 @@ bounds.
 Loading and terminal error remain detached: their full-window panels do not
 want a stale frame behind them. Buffering, paused and playing stay attached.
 
+## Software bitmap bridge (Windows/Linux, experimental)
+
+`video.NewSoftware` implements the same `Surface` port for a UI bitmap:
+
+- `Attach`/`Detach` toggle frame publication; there is no native view handle.
+- `SetFrame` is a no-op because the page draws the bitmap with `Fit(Contain)`.
+- `internal/video/sw` owns the one render context, three bounded buffers and the
+  newest-frame slot.
+- The app updates one `ui.Bitmap` on `Window.Update`; pixels stay held until the
+  next `Bitmap.Update`.
+- `SetRenderSize` follows the decoded source size, capped at 1920x1080 and never
+  upscaled.
+- A frame carries its playback generation; an older generation is released
+  instead of drawn.
+- `Close` stops the presenter and releases outstanding frames before the player
+  engine closes.
+
+This path is compiled only for `windows/amd64` and `linux/amd64` builds carrying
+`mumu_swpresent`. Default builds report `ModeUnsupported`. It has no target GUI
+evidence yet; see [ADR 0001](adr/0001-software-rendering.md).
+
 ## Lifetime
 
 Teardown order is not negotiable:
@@ -123,26 +149,44 @@ logged as unreleased instead of crashing or hanging the process.
 
 ## App seam
 
-The surface takes an `NSWindow` handle and a frame in window DIPs. The frame's
-origin is the **top-left of the content view**, y growing downwards; the darwin
-adapter flips it for AppKit's bottom-left space. `mygo.Rectangle` is already in
-DIPs, so no manual scaling is needed.
+For the native implementation, the surface takes an `NSWindow` handle and a
+frame in window DIPs. The frame's origin is the **top-left of the content
+view**, y growing downwards; the darwin adapter flips it for AppKit's
+bottom-left space. `mygo.Rectangle` is already in DIPs, so no manual scaling is
+needed. The bitmap implementation ignores the handle and frame.
 
 ```go
 // main thread, inside mygo.App.WhenReady or the Watch page's first layout
-output := "null" // headless: control, events and metrics still work
-if video.Supported() {
+mode := video.Available()
+output := "null" // no presentation: control, events and metrics still work
+if mode != video.ModeUnsupported {
     output = "libmpv" // the only value that owns a frame loop
 }
 
-engine, err := libmpv.New(libmpv.Config{VideoOutput: output}) // tagged build
+engine, err := libmpv.New(libmpv.Config{VideoOutput: output})
 if err != nil {
-    // show a playback error; audio-only is a degraded mode, not a crash
+    // show the runtime error; do not play audio-only
 }
 
-surface, err := video.New(engine) // fails with player.ErrRenderDisabled or ErrUnsupported
+controller := player.New(engine)
+
+var surface video.Surface
+switch mode {
+case video.ModeNative:
+    surface, err = video.New(engine.(player.Renderer))
+case video.ModeSoftware:
+    // one bitmap shared by Watch and PiP; its page draws Fit(Contain)
+    bitmap := myui.NewBitmap(image.NewRGBA(image.Rect(0, 0, 1280, 720)))
+    surface, err = video.NewSoftware(engine.(player.SoftwareRenderer), video.SoftwareConfig{
+        Width: 1280, Height: 720, MaxWidth: 1920, MaxHeight: 1080,
+        Publish: app.tryPublish, // UI-thread dispatch
+        Frame:   func(frame *image.RGBA) { bitmap.Update(frame) },
+    })
+    watchPage.SetPicture(bitmap)
+    pipPage.SetPicture(bitmap)
+}
 if err != nil {
-    // keep the engine, drop the surface; nothing native is retained
+    // fail the session and clean up; never keep an invisible audio-only player
 }
 
 content := win.ContentBounds() // device-independent pixels
@@ -151,20 +195,20 @@ if err := surface.Attach(win.NativeHandle(), video.Fit(area, 16.0/9.0)); err != 
     // the window is closing or has no content view
 }
 
-// resize (main thread, from Window.OnResize)
+// resize (main thread, from Window.OnResize); native only, bitmap is a no-op
 _ = surface.SetFrame(video.Fit(newArea, 16.0/9.0))
 
 // leaving Watch or losing the presenting state (main thread)
 _ = surface.Detach() // no view over Discover, Library, Settings or an overlay; session lives
 
 // returning to Watch while frames present (main thread)
-_ = surface.Attach(win.NativeHandle(), video.Fit(area, 16.0/9.0)) // same view
+_ = surface.Attach(win.NativeHandle(), video.Fit(area, 16.0/9.0)) // same view or bitmap
 
 // renderer failures, any goroutine
 select {
 case err, ok := <-surface.Errors():
     if ok {
-        // show the error, then tear down in order
+        // close the surface/presenter, show the error, then close the player
     }
 default:
 }
@@ -174,9 +218,10 @@ surface.Close()
 controller.Close(ctx)
 ```
 
-`Attach` reparents the retained view and rebinds the drawable, so calling it
-again on a re-shown window is supported. `SetFrame` returns `ErrNotAttached`
-before the first `Attach` and while detached. Off-main calls return
+`Attach` reparents the retained native view and rebinds the drawable, so calling
+it again on a re-shown window is supported. For a bitmap surface it only toggles
+publication. Native `SetFrame` returns `ErrNotAttached` before the first `Attach`
+and while detached; the bitmap implementation ignores it. Off-main calls return
 `ErrNotMainThread`; they never touch AppKit.
 
 Attach before the first `Play`, or on the same layout pass that reveals the
@@ -194,10 +239,11 @@ the headless engine is unaffected.
 
 ## Scope
 
-The surface does not create a second player, implement PiP window policy,
-provide a software or Metal fallback, or claim sustained frame delivery. `Fit`
-is a helper only; mpv keeps its own aspect handling inside the returned frame.
+The surface does not create a second player, implement PiP window policy or
+claim sustained frame delivery. `Fit` is a helper only; mpv keeps its own aspect
+handling inside the returned frame.
 
-The cross-platform software-rendering experiment is separate: it lives in
-`internal/video/sw` and `cmd/swspike` and publishes RGBA frames through a MyGo
-bitmap. Its platform decision is [ADR 0001](adr/0001-software-rendering.md).
+The software bitmap path is experimental and flag-gated. It lives in
+`internal/video/software.go`, `internal/video/sw` and `cmd/swspike`; its platform
+decision is [ADR 0001](adr/0001-software-rendering.md). The spike command remains
+the measurement harness, not a release path.

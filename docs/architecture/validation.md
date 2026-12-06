@@ -150,6 +150,41 @@ No Windows or Linux player window, overlay, resize, fullscreen, DPI, PIP or
 compositor result exists in this repository yet. Cross-compilation and the
 headless SW test are not substitutes for those runs.
 
+## Flagged software presentation (#56)
+
+The production adapter behind `mumu_swpresent` was exercised by unit and
+cross-build checks only. It is not target evidence and does not change the
+default Windows/Linux behavior.
+
+| Item | Value |
+|---|---|
+| Package | `internal/video/software.go`, `internal/app/surface.go` |
+| Build tag | `mumu_swpresent` |
+| Targets compiled | `windows/amd64`, `linux/amd64` |
+| Render size | initial 1280x720; source follow capped at 1920x1080 |
+| Decoding | software (`hwdec=no`) |
+| UI | one Go bitmap shared by Watch and PiP |
+
+Executed:
+
+- Unit tests for the software surface: frame ownership, visibility, source-size
+  cap, stale generation, renderer error, close order.
+- Unit tests for the app: presentation start failure, renderer teardown, one
+  bitmap, Watch/PiP UI picture states and contain-fit.
+- Cross-compiled test binaries with the tag for Windows and Linux AMD64.
+- Cross-builds of `cmd/mumu` with the tag for both targets.
+- Default-build tests still refuse Play on platforms without a presentation.
+
+Not run:
+
+- Any Windows or Linux GUI session, HLS/MPEG-TS fixture, audible audio,
+  overlay click, resize, fullscreen, DPI, PiP transfer or shutdown.
+- One bitmap shared by two MyGo windows on Windows/Linux.
+- X11 and Wayland behavior.
+
+A default build still reports `ModeUnsupported`. The flag is not a release
+support claim; the target checklist remains the gate.
+
 ## Verified behavior
 
 - Native MyGo window with embedded libmpv video; no WebView and no external mpv
@@ -169,7 +204,8 @@ headless SW test are not substitutes for those runs.
 
 - No 60-minute or longer soak run with recorded results.
 - No Windows or Linux software-rendering player window, overlay or compositor
-  evidence yet; see ADR 0001.
+  evidence yet; see ADR 0001. The `mumu_swpresent` production adapter is code
+  evidence only.
 - No per-process GPU, energy or thermal attribution.
 - No frame-perfect presentation or zero-copy rendering claim.
 - No broad codec, provider, DRM or authenticated-source coverage.
