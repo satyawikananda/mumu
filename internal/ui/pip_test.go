@@ -350,6 +350,32 @@ func TestPiPPictureStates(t *testing.T) {
 	}
 }
 
+// The floating picture keeps its aspect ratio too: a wide frame is
+// letterboxed above and below instead of stretched.
+func TestPiPPictureContainFit(t *testing.T) {
+	p := NewPiP()
+	p.SetState(PiPState{Channel: "TVRI", Live: true})
+	p.SetPicture(pictureBitmap(64, 9, pictureGreen))
+
+	tt := pipPage(p, 640, 360)
+	bounds, ok := pictureBounds(tt.Image())
+	if !ok {
+		t.Fatal("picture missing")
+	}
+	// 64×9 into 640×360 keeps its ratio at 10×: 640×90, centered at y 135.
+	if bounds.Min.Y < 133 || bounds.Min.Y > 137 || bounds.Max.Y < 223 || bounds.Max.Y > 227 {
+		t.Fatalf("picture y range = %d..%d, want the centered 135..225",
+			bounds.Min.Y, bounds.Max.Y)
+	}
+	if bounds.Min.Y == 0 || bounds.Max.Y == 360 {
+		t.Fatalf("picture y range = %d..%d, want it shorter than the window",
+			bounds.Min.Y, bounds.Max.Y)
+	}
+	if bounds.Min.X > 2 || bounds.Max.X < 638 {
+		t.Fatalf("picture x range = %d..%d, want the full width", bounds.Min.X, bounds.Max.X)
+	}
+}
+
 // A picture goes away when the frame is lost, even though the app set one.
 func TestPiPPictureHidesWhenDetached(t *testing.T) {
 	tests := []struct {

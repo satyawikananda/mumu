@@ -115,6 +115,16 @@ func waitSoftwareFrame(t *testing.T, sink *softwareFrameSink) *image.RGBA {
 	return nil
 }
 
+func drainSoftwareFrames(sink *softwareFrameSink) {
+	for {
+		select {
+		case <-sink.frames:
+		default:
+			return
+		}
+	}
+}
+
 func newSoftwareTestSurface(t *testing.T, renderer player.SoftwareRenderer, cfg SoftwareConfig) (Surface, *softwareFrameSink) {
 	t.Helper()
 
@@ -193,6 +203,7 @@ func TestSoftwareSurfaceDetachStopsPublication(t *testing.T) {
 	}
 	renderer.render.signal()
 	waitSoftwareFrame(t, sink)
+	drainSoftwareFrames(sink)
 
 	if err := surface.Detach(); err != nil {
 		t.Fatal(err)

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	myui "github.com/egoist/mygo/ui"
 
 	"mumu/internal/library"
 	"mumu/internal/player"
@@ -85,9 +86,12 @@ type App struct {
 	engine        player.Engine
 	controller    *player.Controller
 	surface       video.Surface
-	presentation  video.Presentation
-	mainFrame     video.Rect
-	media         mediaState
+	// picture is the one bitmap a software surface publishes into. It is nil
+	// on the native path.
+	picture      *myui.Bitmap
+	presentation video.Presentation
+	mainFrame    video.Rect
+	media        mediaState
 
 	// openMu serializes engine, controller and surface creation, which happen
 	// on the first Play rather than at launch.

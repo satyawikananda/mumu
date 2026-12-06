@@ -293,6 +293,7 @@ func (p *Presenter) run() {
 		}
 
 		started := time.Now()
+		frameGeneration := p.frameGeneration()
 		err := p.render.RenderRGBA(p.width, p.height, 4*p.width, buffer)
 		elapsed := time.Since(started)
 		p.record(elapsed)
@@ -311,7 +312,7 @@ func (p *Presenter) run() {
 			Width:      p.width,
 			Height:     p.height,
 			Stride:     4 * p.width,
-			Generation: p.frameGeneration(),
+			Generation: frameGeneration,
 			release: func(pixels []byte) {
 				if p.generation.Load() != generation {
 					return
