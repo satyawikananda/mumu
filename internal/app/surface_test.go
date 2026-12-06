@@ -50,7 +50,9 @@ func TestCreateSoftwareSurface(t *testing.T) {
 		t.Fatal("software bitmap is nil")
 	}
 	surface.Close()
-	controller.Close(context.Background())
+	if err := controller.Close(context.Background()); err != nil {
+		t.Errorf("close controller: %v", err)
+	}
 }
 
 func TestCreateSoftwareSurfaceReportsStartFailure(t *testing.T) {
@@ -69,7 +71,9 @@ func TestCreateSoftwareSurfaceReportsStartFailure(t *testing.T) {
 	if !errors.Is(err, wantErr) {
 		t.Fatalf("error = %v, want the render context error", err)
 	}
-	controller.Close(context.Background())
+	if err := controller.Close(context.Background()); err != nil {
+		t.Errorf("close controller: %v", err)
+	}
 }
 
 func TestCreateSurfaceUnsupportedMode(t *testing.T) {
