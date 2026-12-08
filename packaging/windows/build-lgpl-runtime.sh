@@ -202,8 +202,12 @@ grep -q "CONFIG_SCHANNEL=yes" "$src/ffmpeg-9.0.2/ffbuild/config.mak" || {
   echo "FFmpeg has no SChannel TLS" >&2
   exit 1
 }
-if grep -q "CONFIG_GPL=yes" "$src/ffmpeg-9.0.2/ffbuild/config.mak"; then
+if grep -qE '^#define CONFIG_GPL 1' "$src/ffmpeg-9.0.2/config.h"; then
   echo "FFmpeg is a GPL build" >&2
+  exit 1
+fi
+if grep -qE '^#define CONFIG_VERSION3 1' "$src/ffmpeg-9.0.2/config.h"; then
+  echo "FFmpeg is a version3 build" >&2
   exit 1
 fi
 grep -q "CONFIG_DIRECTWRITE 1" "$src/libass-0.17.5/config.h" || {
