@@ -130,10 +130,12 @@ func (s *softwareSurface) Attach(uintptr, Rect) error {
 func (s *softwareSurface) Detach() error {
 	s.visible.Store(false)
 
-	// Wait for a publication that already passed the visibility check. A
-	// frame handed to the UI before Detach is still allowed to complete, but
-	// no new one may start after Detach returns.
+	// Wait for a publication that already passed the visibility check, then
+	// drop the next queued frame. A frame handed to the UI before Detach is
+	// still allowed to complete, but no new one may start after Detach
+	// returns.
 	s.frameMu.Lock()
+	s.dropPending()
 	s.frameMu.Unlock()
 
 	return nil
