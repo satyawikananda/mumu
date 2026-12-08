@@ -21,6 +21,7 @@ python="$(command -v python3 || command -v python || true)"
 test -n "$python" || { echo "python3 is required" >&2; exit 1; }
 
 while IFS=$'\t' read -r name url sha; do
+  sha="${sha%$'\r'}"
   archive="$work/$(basename "$url")"
   if [[ ! -f "$archive" ]]; then
     echo "fetching $name"
