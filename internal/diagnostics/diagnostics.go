@@ -198,7 +198,7 @@ func Write(path string, report Report) error {
 		return fmt.Errorf("create diagnostics file: %w", err)
 	}
 	temp := file.Name()
-	defer os.Remove(temp)
+	defer func() { _ = os.Remove(temp) }()
 
 	if err := file.Chmod(0o600); err != nil {
 		_ = file.Close()

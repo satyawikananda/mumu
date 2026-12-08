@@ -337,7 +337,7 @@ func buildPortable(stage, out string) (Artifact, error) {
 		return Artifact{}, fmt.Errorf("create portable archive: %w", err)
 	}
 	temp := file.Name()
-	defer os.Remove(temp)
+	defer func() { _ = os.Remove(temp) }()
 	defer func() { _ = file.Close() }()
 
 	archive := zip.NewWriter(file)
@@ -488,11 +488,15 @@ func findInstaller(stage string) (string, error) {
 	}
 }
 
+func runtimeManifestFailure(detail string) (RuntimeReport, Check, error) {
+	return RuntimeReport{}, Check{Name: "runtime-manifest", Status: StatusError, Detail: detail}, nil
+}
+
 func verifyRuntimeManifest(runtimeDir string) (RuntimeReport, Check, error) {
 	path := filepath.Join(runtimeDir, RuntimeManifest)
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return RuntimeReport{}, Check{Name: "runtime-manifest", Status: StatusError, Detail: err.Error()}, nil
+	data, readErr := os.ReadFile(path)
+	if readErr != nil {
+		return runtimeManifestFailure(readErr.Error())
 	}
 
 	var document struct {
@@ -505,7 +509,7 @@ func verifyRuntimeManifest(runtimeDir string) (RuntimeReport, Check, error) {
 		} `json:"files"`
 	}
 	if err := json.Unmarshal(data, &document); err != nil {
-		return RuntimeReport{}, Check{Name: "runtime-manifest", Status: StatusError, Detail: err.Error()}, nil
+		return runtimeManifestFailure(err.Error())
 	}
 	if document.Schema != 1 {
 		return RuntimeReport{}, Check{Name: "runtime-manifest", Status: StatusError, Detail: fmt.Sprintf("schema %d", document.Schema)}, nil
@@ -537,9 +541,9 @@ func verifyRuntimeManifest(runtimeDir string) (RuntimeReport, Check, error) {
 			return RuntimeReport{}, Check{Name: "runtime-manifest", Status: StatusError, Detail: "unsafe runtime name " + file.Name}, nil
 		}
 		listed[file.Name] = true
-		sum, err := winpe.SHA256(filepath.Join(runtimeDir, file.Name))
-		if err != nil {
-			return RuntimeReport{}, Check{Name: "runtime-manifest", Status: StatusError, Detail: err.Error()}, nil
+		sum, hashErr := winpe.SHA256(filepath.Join(runtimeDir, file.Name))
+		if hashErr != nil {
+			return runtimeManifestFailure(hashErr.Error())
 		}
 		if !strings.EqualFold(sum, file.SHA256) {
 			return RuntimeReport{}, Check{Name: "runtime-manifest", Status: StatusError, Detail: "hash mismatch for " + file.Name}, nil
