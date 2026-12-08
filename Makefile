@@ -4,7 +4,7 @@ APP ?= build/darwin-arm64/Mumu.app
 DMG ?= build/darwin-arm64/mumu-$(VERSION)-arm64.dmg
 
 .PHONY: dev build test vet fmt fmt-check lint ci runtime prepare-runtime \
-	package verify-app clean-runtime qa-sample
+	package verify-app clean-runtime qa-sample windows-runtime package-windows package-windows-sw
 
 dev:
 	$(GO) tool mygo dev
@@ -53,7 +53,17 @@ verify-app:
 	./packaging/macos/verify-app.sh $(APP) $(DMG)
 
 clean-runtime:
-	rm -rf build/runtime resources/darwin-arm64/libmpv
+	rm -rf build/runtime resources/darwin-arm64/libmpv resources/windows-amd64/libmpv
+
+windows-runtime:
+	bash packaging/windows/build-lgpl-runtime.sh
+
+package-windows:
+	VERSION=$(VERSION) bash packaging/windows/package.sh
+
+package-windows-sw:
+	VERSION=$(VERSION) MUMU_WINDOWS_TAGS=mumu_swpresent MUMU_WINDOWS_OUT=build/swpresent \
+		bash packaging/windows/package.sh
 
 qa-sample:
 	@test -n "$(PID)" || { echo "usage: make qa-sample PID=<pid> SECONDS=3600 DIR=build/qa"; exit 1; }
