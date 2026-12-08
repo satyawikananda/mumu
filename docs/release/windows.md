@@ -149,11 +149,13 @@ desktop shortcut on the finish page. Silent installs (`/S`) create no desktop
 shortcut. A custom folder is chosen on the directory page or with `/D=`:
 
 ```powershell
-mumu-setup-0.1.0-amd64.exe /S /D="C:\Users\Jöhn\Programs with spaces\Mumu"
+Start-Process .\mumu-setup-0.1.0-amd64.exe `
+  -ArgumentList '/S /D=C:\Users\Jöhn\Programs with spaces\Mumu' -Wait
 ```
 
-`/D=` must be the last argument. The path may contain spaces and non-ASCII
-characters; NSIS runs Unicode.
+`/D=` must be the last argument and must not be quoted, even when the path
+contains spaces. `Start-Process` passes the string raw; quoting it would become
+part of the path. NSIS runs Unicode, so non-ASCII folders work.
 
 An installed version keeps its folder when a newer installer runs. The
 uninstaller removes the installed program, its shortcuts and its Settings > Apps

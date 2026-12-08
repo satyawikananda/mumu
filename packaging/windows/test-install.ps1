@@ -31,6 +31,14 @@ function Invoke-App([string]$Exe, [string[]]$Arguments) {
     return $process.ExitCode
 }
 
+function Invoke-Installer([string]$Installer, [string]$Target) {
+    # NSIS /D must be the last argument and must not be quoted, even when the
+    # target path contains spaces. Start-Process passes this raw string.
+    $arguments = "/S /D=$Target"
+    $process = Start-Process -FilePath $Installer -ArgumentList $arguments -Wait -PassThru
+    if ($process.ExitCode -ne 0) { Fail "installer exit $($process.ExitCode)" }
+}
+
 function Wait-Path([string]$Path, [bool]$Exists, [int]$Seconds = 15) {
     $deadline = (Get-Date).AddSeconds($Seconds)
     do {
@@ -89,8 +97,7 @@ try {
 
     if ($PreviousInstaller) {
         $previous = (Resolve-Path -LiteralPath $PreviousInstaller).Path
-        & $previous /S "/D=$installDir"
-        if ($LASTEXITCODE -ne 0) { Fail "previous installer exit $LASTEXITCODE" }
+        Invoke-Installer $previous $installDir
         Wait-Path (Join-Path $installDir "Mumu.exe") $true
         $previousDiag = Join-Path $root "previous-diagnostics.json"
         $code = Invoke-App (Join-Path $installDir "Mumu.exe") @("--diagnostics", "--json", $previousDiag)
@@ -99,8 +106,7 @@ try {
         $result.checks["upgrade_database_before"] = Get-Sha256 $database
     }
 
-    & $installer.FullName /S "/D=$installDir"
-    if ($LASTEXITCODE -ne 0) { Fail "installer exit $LASTEXITCODE" }
+    Invoke-Installer $installer.FullName $installDir
     Wait-Path (Join-Path $installDir "Mumu.exe") $true
     Wait-Path $shortcut $true
     if (-not (Test-Path -LiteralPath $uninstallKey)) { Fail "uninstall registry entry missing" }
@@ -120,8 +126,7 @@ try {
     $result.checks["diagnostics_installed"] = "ok"
 
     # Reinstall the same version over the installed app.
-    & $installer.FullName /S "/D=$installDir"
-    if ($LASTEXITCODE -ne 0) { Fail "reinstall exit $LASTEXITCODE" }
+    Invoke-Installer $installer.FullName $installDir
     Wait-Path (Join-Path $installDir "Mumu.exe") $true
     if ((Get-Sha256 $database) -ne $databaseBefore) { Fail "reinstall changed the database" }
     $code = Invoke-App $exe @("--diagnostics", "--json", (Join-Path $root "reinstall-diagnostics.json"))
