@@ -33,6 +33,9 @@ Silicon models, Intel Macs or other macOS versions.
 | Headless engine, loader and software render | `MUMU_MPV_LIBRARY=<dir> MUMU_MPV_INCLUDE=<dir> bash packaging/qa/test-headless.sh` |
 | Bundle | `make package` |
 | Bundle gate | `packaging/macos/verify-app.sh` |
+| Windows package | `go run ./tools/winpackage all -stage build/windows-amd64 -version <version>` |
+| Windows smoke | `packaging/windows/test-install.ps1 -Stage build/windows-amd64` |
+| Windows one-liner | `packaging/windows/test-install-script.ps1 -Stage build/windows-amd64` |
 | Cross-build | `GOOS=<os> GOARCH=<arch> CGO_ENABLED=0 go build ./...` |
 
 `golangci-lint` may be absent on a maintainer machine; CI runs it. A skipped
@@ -44,6 +47,20 @@ The Linux AMD64 and Windows AMD64 headless jobs live in
 verify its SHA-256 pins, run the required native tests and upload the evidence
 artifacts. The macOS ARM64 job runs in `.github/workflows/ci.yml` after
 `make package`.
+
+`.github/workflows/windows.yml` builds the pinned Windows runtime in MSYS2
+UCRT64, packages the default and `mumu_swpresent` QA stages, verifies the PE
+closure and runtime manifest, runs the clean-install smoke test and uploads the
+installer, portable archive, runtime/source archives and checksums. It is not a
+release workflow.
+
+```powershell
+# Windows runner or clean VM
+go tool mygo build -platform windows/amd64
+go run ./tools/winpackage all -stage build/windows-amd64 -version 0.1.0
+powershell -NoProfile -ExecutionPolicy Bypass -File packaging/windows/test-install.ps1 `
+  -Stage build/windows-amd64
+```
 
 ## Manual QA
 
@@ -100,6 +117,46 @@ artifacts. The macOS ARM64 job runs in `.github/workflows/ci.yml` after
 - Fetch the release DMG with `curl`, verify `SHA256SUMS`, attach quarantine with
   `xattr -w com.apple.quarantine 0081` and confirm the Open Anyway flow.
 - Confirm a clean second Mac without Homebrew can launch the app.
+
+### Windows x64 packaging
+
+Run on a clean native Windows 10 22H2 and Windows 11 x64 machine, with no Go,
+MyGo, MSYS2, npm or manual mpv installation. Record OS build, architecture,
+artifact SHA-256, commands and screenshots.
+
+1. Verify `SHA256SUMS`, then run the installer silently and with the directory
+   page. Install into a path with spaces and non-ASCII characters. On the CI
+   runner, also run `packaging/windows/test-install-script.ps1` against the
+   published-shape `install.ps1`; on a real machine, after a Windows release
+   exists, test `irm <release>/install.ps1 | iex`.
+2. Confirm the Start menu shortcut and Settings > Apps entry. Launch the app:
+   the default build opens Watch and refuses Play with an actionable message.
+3. Run `Mumu.exe --diagnostics --json <path>`; the report says `storage=ok`,
+   `runtime=ok`, `presentation=unsupported`, and `dll-closure` has no missing
+   imports.
+4. Restart the app and the diagnostics; the local library survives.
+5. Install the `mumu_swpresent` QA artifact over the installed copy only in a
+   VM. Import an authorized HLS or MPEG-TS fixture, with explicit private-host
+   consent for loopback, and verify video, audible audio, pause, live-edge
+   resume, PiP, resize, fullscreen and shutdown.
+6. Rename `libmpv` and `Sqlitecore.dll` one at a time. Diagnostics reports the
+   failure and exits 4 or 3; the app does not crash or play audio without a
+   picture. Restore both.
+7. Reinstall and optionally install a synthetic older version over the app.
+   The database hash is unchanged.
+8. Uninstall: program files, Start menu shortcut and Settings entry are gone;
+   `%APPDATA%\Mumu\mumu.db` and its favorites/recent rows remain.
+9. Extract the portable archive to a Unicode path. `data\mumu.db` lives beside
+   `Mumu.exe`; the installed `%APPDATA%` database is untouched.
+10. Disable the network on the VM and launch again. No native dependency is
+    downloaded; the app opens and reports network errors only where it needs
+    the network.
+11. Observe SmartScreen on the unsigned installer and record the exact prompt.
+    Do not disable SmartScreen or Defender.
+12. Run as an ordinary non-admin user where the machine allows it.
+
+UTM Windows 11 ARM64 with x64 emulation is supplementary evidence only. It does
+not satisfy the native x64 or Windows 10 acceptance.
 
 ### Software-rendering spike (Windows/Linux)
 
@@ -241,6 +298,9 @@ check #56 acceptance criteria until the run is attached to the issue.
 - No recorded 60-minute soak at 720p and 1080p.
 - No Windows/Linux GUI run of the `mumu_swpresent` production adapter; the
   default build still refuses Play there.
+- The Windows x64 installer/portable candidate has not yet been recorded on a
+  clean native Windows 10/11 machine. CI artifacts and UTM x64 emulation are not
+  a substitute.
 - No per-process GPU, energy or thermal attribution.
 - Sleep/wake, multi-display and network transitions are not established.
 - The bundled runtime has no VideoToolbox interop and decodes in software.
@@ -278,6 +338,21 @@ check #56 acceptance criteria until the run is attached to the issue.
 - [ ] `latest.json`
 - [ ] `THIRD_PARTY_NOTICES.md`
 
+### Windows candidate
+
+- [ ] `go run ./tools/winpackage all -stage build/windows-amd64 -version <version>`
+- [ ] `packaging/windows/test-install.ps1 -Stage build/windows-amd64` passes
+- [ ] Clean native Windows 11 x64 and Windows 10 22H2 runs are recorded
+- [ ] `mumu_swpresent` Windows GUI evidence is recorded before any playback claim
+- [ ] Default build refuses Play honestly and never plays audio only
+- [ ] Installer/portable/uninstall preserve `%APPDATA%\Mumu\mumu.db`
+- [ ] Spaces and non-ASCII install paths work
+- [ ] Missing `libmpv` and `Sqlitecore.dll` produce diagnostics, not a crash
+- [ ] No first-launch native dependency download
+- [ ] `SHA256SUMS`, notices and LGPL source archive are attached
+- [ ] Unsigned/SmartScreen behavior is documented
+- [ ] Windows CI artifacts are green, but no release is published before the gate
+
 ### Release notes
 
 - [ ] Version and minimum macOS 13.0
@@ -287,3 +362,4 @@ check #56 acceptance criteria until the run is attached to the issue.
 - [ ] LGPL runtime source link
 - [ ] Known limitation: no VideoToolbox interop in this runtime
 - [ ] Known limitation: no notarization
+- [ ] Windows candidate is not a published release until the Windows gate passes
