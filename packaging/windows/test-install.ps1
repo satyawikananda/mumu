@@ -57,7 +57,7 @@ function Assert-Check($Report, [string]$Name, [string]$Status) {
     $check = @($Report.checks | Where-Object { $_.name -eq $Name })
     if ($check.Count -ne 1) { Fail "diagnostics has $($check.Count) checks named $Name" }
     if ($check[0].status -ne $Status) {
-        Fail "check $Name status $($check[0].status), want $Status: $($check[0].detail)"
+        Fail "check $Name status $($check[0].status), want ${Status}: $($check[0].detail)"
     }
 }
 
