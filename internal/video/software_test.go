@@ -208,6 +208,10 @@ func TestSoftwareSurfaceDetachStopsPublication(t *testing.T) {
 	if err := surface.Detach(); err != nil {
 		t.Fatal(err)
 	}
+	// A frame that already passed the visibility check may have completed
+	// while Detach waited for it. Drop that frame before proving that a new
+	// signal publishes nothing.
+	drainSoftwareFrames(sink)
 	renderer.render.signal()
 	select {
 	case frame := <-sink.frames:
