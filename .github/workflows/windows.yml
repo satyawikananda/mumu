@@ -127,6 +127,27 @@ jobs:
           name: windows-runtime
           path: build/windows-runtime
 
+      - name: Parse the PowerShell assets
+        shell: pwsh
+        run: |
+          $files = @(
+            "packaging/windows/install.ps1",
+            "packaging/windows/test-install.ps1",
+            "packaging/windows/test-install-script.ps1"
+          )
+          $failed = $false
+          foreach ($file in $files) {
+            $tokens = $null
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile(
+              (Resolve-Path -LiteralPath $file).Path, [ref]$tokens, [ref]$errors) | Out-Null
+            foreach ($parseError in $errors) {
+              Write-Host "::error file=${file}::$($parseError.Message)"
+              $failed = $true
+            }
+          }
+          if ($failed) { exit 1 }
+
       - name: Read the version
         id: version
         shell: pwsh
