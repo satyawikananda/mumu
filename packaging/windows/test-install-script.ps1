@@ -29,6 +29,15 @@ function Wait-Path([string]$Path, [bool]$Exists, [int]$Seconds = 15) {
     Fail "timed out waiting for path state: $Path exists=$Exists"
 }
 
+function Invoke-Uninstaller([string]$Uninstaller) {
+    # The NSIS uninstaller is a GUI subsystem program, so PowerShell neither
+    # waits for it nor sets $LASTEXITCODE. Start-Process -Wait still returns
+    # the launcher's exit code; the uninstaller may hand off to a copy in
+    # %TEMP%, so callers wait for the install folder to disappear afterwards.
+    $process = Start-Process -FilePath $Uninstaller -ArgumentList "/S" -Wait -PassThru
+    if ($process.ExitCode -ne 0) { Fail "uninstaller exit $($process.ExitCode)" }
+}
+
 $stage = (Resolve-Path -LiteralPath $Stage).Path
 $installScript = Join-Path $stage "install.ps1"
 if (-not (Test-Path -LiteralPath $installScript)) { Fail "missing $installScript" }
@@ -95,8 +104,7 @@ try {
         $result.checks["database"] = "present"
     }
 
-    & $uninstaller /S
-    if ($LASTEXITCODE -ne 0) { Fail "uninstaller exit $LASTEXITCODE" }
+    Invoke-Uninstaller $uninstaller
     Wait-Path $installDir $false
     $result.checks["uninstall"] = "ok"
     $result.ok = $true
@@ -110,7 +118,7 @@ try {
     Stop-Job $server -ErrorAction SilentlyContinue
     Remove-Job $server -Force -ErrorAction SilentlyContinue
     if (Test-Path -LiteralPath $uninstaller) {
-        try { & $uninstaller /S | Out-Null } catch {}
+        try { Start-Process -FilePath $uninstaller -ArgumentList "/S" -Wait | Out-Null } catch {}
     }
     $result | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $evidencePath -Encoding utf8
     Write-Host "evidence: $evidencePath"

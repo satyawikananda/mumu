@@ -39,6 +39,15 @@ function Invoke-Installer([string]$Installer, [string]$Target) {
     if ($process.ExitCode -ne 0) { Fail "installer exit $($process.ExitCode)" }
 }
 
+function Invoke-Uninstaller([string]$Uninstaller) {
+    # The NSIS uninstaller is a GUI subsystem program, so PowerShell neither
+    # waits for it nor sets $LASTEXITCODE. Start-Process -Wait still returns
+    # the launcher's exit code; the uninstaller may hand off to a copy in
+    # %TEMP%, so callers wait for the install folder to disappear afterwards.
+    $process = Start-Process -FilePath $Uninstaller -ArgumentList "/S" -Wait -PassThru
+    if ($process.ExitCode -ne 0) { Fail "uninstaller exit $($process.ExitCode)" }
+}
+
 function Wait-Path([string]$Path, [bool]$Exists, [int]$Seconds = 15) {
     $deadline = (Get-Date).AddSeconds($Seconds)
     do {
@@ -166,8 +175,7 @@ try {
     }
 
     $uninstaller = Join-Path $installDir "Uninstall.exe"
-    & $uninstaller /S
-    if ($LASTEXITCODE -ne 0) { Fail "uninstaller exit $LASTEXITCODE" }
+    Invoke-Uninstaller $uninstaller
     Wait-Path $installDir $false
     Wait-Path $shortcut $false
     if (Test-Path -LiteralPath $uninstallKey) { Fail "uninstall registry entry still present" }
@@ -200,7 +208,9 @@ try {
     throw
 } finally {
     if (Test-Path -LiteralPath (Join-Path $installDir "Uninstall.exe")) {
-        try { & (Join-Path $installDir "Uninstall.exe") /S | Out-Null } catch {}
+        try {
+            Start-Process -FilePath (Join-Path $installDir "Uninstall.exe") -ArgumentList "/S" -Wait | Out-Null
+        } catch {}
     }
     $result | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $evidencePath -Encoding utf8
     Write-Host "evidence: $evidencePath"
