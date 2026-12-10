@@ -95,7 +95,7 @@ try {
     $diag = Join-Path $env:TEMP ("mumu-install-script-" + [guid]::NewGuid().ToString("N") + ".json")
     $process = Start-Process -FilePath $exe -ArgumentList @("--diagnostics", "--json", $diag) -Wait -PassThru -NoNewWindow
     if ($process.ExitCode -ne 0) { Fail "installed diagnostics exit $($process.ExitCode)" }
-    $report = Get-Content -LiteralPath $diag -Raw | ConvertFrom-Json
+    $report = Get-Content -LiteralPath $diag -Raw -Encoding UTF8 | ConvertFrom-Json
     if ($report.paths.portable -ne $false) { Fail "install.ps1 installed a portable build" }
     $result.checks["diagnostics"] = "ok"
     Remove-Item -LiteralPath $diag -Force -ErrorAction SilentlyContinue

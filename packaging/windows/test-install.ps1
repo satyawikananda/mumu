@@ -59,7 +59,9 @@ function Wait-Path([string]$Path, [bool]$Exists, [int]$Seconds = 15) {
 
 function Read-Diagnostics([string]$Path) {
     if (-not (Test-Path -LiteralPath $Path)) { Fail "diagnostics missing: $Path" }
-    return Get-Content -LiteralPath $Path -Raw | ConvertFrom-Json
+    # The app writes UTF-8 without a BOM. Windows PowerShell 5.1 would read it
+    # as ANSI and turn non-ASCII paths into a different string.
+    return Get-Content -LiteralPath $Path -Raw -Encoding UTF8 | ConvertFrom-Json
 }
 
 function Assert-Check($Report, [string]$Name, [string]$Status) {
@@ -81,8 +83,12 @@ $portable = Get-ChildItem -LiteralPath $stage -Filter "*-portable.zip" | Select-
 if (-not $portable) { Fail "no portable archive in $stage" }
 
 $root = Join-Path $env:TEMP ("mumu-qa-" + [guid]::NewGuid().ToString("N"))
-$installDir = Join-Path $root "Programs with spaces\Mumu ünïcode"
-$portableDir = Join-Path $root "Portable ünïcode"
+# Windows PowerShell 5.1 reads a UTF-8 script without a BOM as ANSI, so a
+# non-ASCII literal would silently become a different folder name. Build the
+# suffix from code points to keep this file ASCII and the tested path Unicode.
+$unicode = ([char]0x00FC).ToString() + "n" + ([char]0x00EF).ToString() + "code"
+$installDir = Join-Path $root ("Programs with spaces\Mumu " + $unicode)
+$portableDir = Join-Path $root ("Portable " + $unicode)
 $startMenu = [Environment]::GetFolderPath("Programs")
 $shortcut = Join-Path $startMenu "Mumu.lnk"
 $uninstallKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\dev.satyawikananda.mumu"
