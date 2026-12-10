@@ -82,6 +82,7 @@ in `internal/`.
 | Renderer on Windows/Linux | Experimental software bitmap behind `mumu_swpresent` | Default builds are headless and refuse Play; flagged builds are not target-validated |
 | PiP | Floating native window with one retained view/session | Lifecycle/Spaces/stacking observed on the tested Mac |
 | Persistence | SQLite via the MyGo plugin and its native module, local only | Implemented; native module loader since MyGo 0.9 |
+| Windows packaging | MyGo 0.9 NSIS installer, portable ZIP and pinned LGPL runtime | Candidate implemented; default Play refuses, release gate waits for #56 Windows GUI evidence |
 | Built-in discovery | iptv-org as a labelled community list, not rights clearance | Implemented |
 | Playlist format | M3U playlist and direct supported stream URLs | Implemented |
 | Backend / auth | None for MVP | Decided |
@@ -229,6 +230,11 @@ keeps all pointer input. See [Video surface](docs/architecture/video-surface.md)
 - **Sources:** M3U parser, bounded network policy, community catalog and source
   management.
 - **Product UX:** Discover, Home, Watch, PiP and Library.
+- **Windows packaging (#57):** the installer, portable ZIP, pinned runtime,
+  PE/import closure and clean-install smoke test are candidates. A green CI
+  artifact is not a release: the default build still refuses Play and the
+  Windows 10/11 native x64 QA and #56 GUI evidence must be recorded before a
+  release claim.
 - **Release:** packaging, licensing, resource checks and manual macOS QA.
 - **UI foundation:** MyGo upgrade, native overlay gate, tokens and shared
   components, Control Center, page integration, accessibility and release QA.
@@ -262,7 +268,10 @@ docs/architecture/    # System design and validation notes
 docs/ux/              # Shell and page behavior; screenshots stay out of git
 docs/release/         # Packaging, testing and release checklist
 resources/            # Packaged icon, licenses, third-party notices
-packaging/            # LGPL runtime build and macOS release gates
+packaging/macos/      # LGPL runtime build and macOS release gates
+packaging/windows/    # Windows runtime build, packaging, clean-install QA
+packaging/qa/         # headless native evidence and soak helpers
+tools/winpackage/     # Windows stage, PE closure, portable ZIP and checksums
 tools/hlsfixture/     # Synthetic HLS fixture for local playback tests
 ```
 
@@ -344,8 +353,18 @@ Before claiming completion:
   - `gofmt -l ./cmd ./internal third_party/go-mpv` (must print nothing).
   - `golangci-lint run ./cmd/... ./internal/...` when the tool is installed, or `make lint`.
   - `cd third_party/go-mpv && go vet ./... && go test ./...` because it is a separate module.
-  - `make package` for the full release: LGPL runtime, `go tool mygo build`,
+  - `make package` for the full macOS release: LGPL runtime, `go tool mygo build`,
     and `packaging/macos/verify-app.sh`.
+  - `make package-windows` with `MUMU_WINDOWS_RUNTIME=<dir>` on macOS/Linux, or
+    `make windows-runtime` then `make package-windows` in MSYS2 UCRT64. The
+    Windows CI workflow is the authoritative build.
+  - `go run ./tools/winpackage all -stage build/windows-amd64 -version <version>`
+    for PE headers, non-system DLL closure, runtime manifest, portable archive
+    and `SHA256SUMS`.
+  - `packaging/windows/test-install.ps1 -Stage build/windows-amd64` on Windows
+    for clean install, reinstall, missing runtime, uninstall and portable checks.
+  - `packaging/windows/test-install-script.ps1 -Stage build/windows-amd64` on
+    Windows for the downloadable `install.ps1` asset and its SHA-256 check.
   - On a machine with libmpv, `MUMU_MPV_LIBRARY=<dir>` plus `MUMU_MPV_TEST=1`/`MUMU_MPV_HEADER_TEST=1` for the gated `internal/player/libmpv` integration tests. A skip is not a pass.
   - `MUMU_MPV_LIBRARY=<dir> MUMU_MPV_INCLUDE=<dir> bash packaging/qa/test-headless.sh` for the loader, ABI, header and address-policy evidence. It fails when a required test is skipped.
 - For native media work, record **OS, architecture, MyGo/libmpv versions, command, observable output, and tested stream type**.

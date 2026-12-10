@@ -3,7 +3,8 @@
 Status: the app bundles its own LGPL libmpv runtime, builds reproducibly on
 Apple Silicon, and is distributed unsigned through GitHub Releases. Signing and
 notarization are out of scope for v0.1. Testing and the release checklist are in
-[testing](testing.md).
+[testing](testing.md). The Windows x64 candidate is documented separately in
+[windows packaging](windows.md); it does not change the macOS bundle.
 
 ## Requirements
 

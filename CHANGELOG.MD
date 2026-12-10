@@ -10,6 +10,10 @@ All notable changes to Mumu TV are recorded here. Versions follow
 - Experimental Windows and Linux software video presentation behind the
   `mumu_swpresent` build tag. Default builds still refuse Play until the target
   playback evidence is recorded.
+- Windows x64 candidate packaging: pinned LGPL libmpv runtime, NSIS installer,
+  portable archive, downloadable `install.ps1`, PE/import-closure verification,
+  `--diagnostics` and a clean-install smoke path. The candidate is not published
+  until the Windows playback and native QA gates pass.
 
 ## [0.1.0]
 

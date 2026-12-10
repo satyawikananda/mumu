@@ -201,7 +201,9 @@ See [macOS packaging](../release/macos.md) for the pinned runtime and
   prove the engine, loader and media proxy, not a window, resizing or PiP. The
   flagged software bitmap path adds code and unit coverage but has no target GUI
   evidence yet.
-- Release packaging remains macOS-only. A headless or flagged Windows/Linux
-  build is not a supported desktop release, and no 1080p60 claim is made.
+- Published release packaging remains macOS-only. Windows x64 has a candidate
+  installer and portable archive in `docs/release/windows.md`, but the default
+  build still refuses Play and the flagged presentation has no Windows GUI
+  evidence; no Windows desktop playback or 1080p60 claim is made.
 
 See [Validation](validation.md) for the tested configuration and remaining gaps.

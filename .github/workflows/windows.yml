@@ -1,0 +1,255 @@
+name: Windows package
+
+on:
+  pull_request:
+    paths:
+      - 'cmd/**'
+      - 'internal/**'
+      - 'packaging/windows/**'
+      - 'go.mod'
+      - 'go.sum'
+      - 'third_party/**'
+      - '.github/workflows/windows.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'cmd/**'
+      - 'internal/**'
+      - 'packaging/windows/**'
+      - 'go.mod'
+      - 'go.sum'
+      - 'third_party/**'
+      - '.github/workflows/windows.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  runtime:
+    name: runtime (windows/amd64)
+    runs-on: windows-2022
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          path-type: inherit
+          install: >-
+            make diffutils tar patch curl xz
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-meson
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-nasm
+            mingw-w64-ucrt-x86_64-python
+
+      - name: Identify toolchain
+        id: compiler
+        run: |
+          gcc --version | head -1
+          meson --version
+          fingerprint="$( (gcc --version; meson --version; cmake --version) | sha256sum | cut -d' ' -f1)"
+          echo "fingerprint=$fingerprint" >> "$GITHUB_OUTPUT"
+
+      - name: Cache the runtime
+        id: runtime
+        uses: actions/cache@v6
+        with:
+          path: build/windows-runtime
+          key: windows-runtime-${{ hashFiles('packaging/macos/mpv-runtime.json', 'packaging/windows/build-lgpl-runtime.sh') }}-${{ steps.compiler.outputs.fingerprint }}
+
+      - name: Build the pinned runtime
+        if: steps.runtime.outputs.cache-hit != 'true'
+        run: bash packaging/windows/build-lgpl-runtime.sh
+
+      - name: Save the runtime cache
+        if: success() && steps.runtime.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: build/windows-runtime
+          key: windows-runtime-${{ hashFiles('packaging/macos/mpv-runtime.json', 'packaging/windows/build-lgpl-runtime.sh') }}-${{ steps.compiler.outputs.fingerprint }}
+
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: windows-runtime
+          path: build/windows-runtime
+          if-no-files-found: error
+
+  package:
+    name: package (${{ matrix.variant }})
+    needs: runtime
+    runs-on: windows-2022
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - variant: default
+            out: build
+            stage: build/windows-amd64
+            tags: ''
+          - variant: swpresent
+            out: build/swpresent
+            stage: build/swpresent/windows-amd64
+            tags: mumu_swpresent
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - uses: actions/download-artifact@v6
+        with:
+          name: windows-runtime
+          path: build/windows-runtime
+
+      - name: Parse the PowerShell assets
+        shell: pwsh
+        run: |
+          $files = @(
+            "packaging/windows/install.ps1",
+            "packaging/windows/test-install.ps1",
+            "packaging/windows/test-install-script.ps1"
+          )
+          $failed = $false
+          foreach ($file in $files) {
+            $tokens = $null
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile(
+              (Resolve-Path -LiteralPath $file).Path, [ref]$tokens, [ref]$errors) | Out-Null
+            foreach ($parseError in $errors) {
+              Write-Host "::error file=${file}::$($parseError.Message)"
+              $failed = $true
+            }
+          }
+          if ($failed) { exit 1 }
+
+      - name: Read the version
+        id: version
+        shell: pwsh
+        run: |
+          $version = (Get-Content mygo.json -Raw | ConvertFrom-Json).version
+          "version=$version" >> $env:GITHUB_OUTPUT
+
+      - name: Configure the QA presentation tag
+        if: matrix.tags != ''
+        shell: pwsh
+        run: echo "GOFLAGS=-tags=${{ matrix.tags }}" >> $env:GITHUB_ENV
+
+      - name: Stage the runtime
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force resources\windows-amd64\libmpv | Out-Null
+          Copy-Item build\windows-runtime\lib\* resources\windows-amd64\libmpv -Recurse -Force
+
+      - name: Build the app and installer
+        shell: pwsh
+        run: go tool mygo build -platform windows/amd64 -o "${{ matrix.out }}"
+
+      - name: Create the runtime and source archives
+        shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          mkdir -p "${{ matrix.stage }}"
+          tar -czf "${{ matrix.stage }}/mumu-libmpv-${VERSION}-windows-amd64.tar.gz" \
+            -C build/windows-runtime/lib .
+          if [[ "${{ matrix.variant }}" == "default" ]]; then
+            bash packaging/windows/collect-sources.sh "$VERSION" "${{ matrix.stage }}"
+          fi
+
+      - name: Verify, make the portable archive, write evidence
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          $extra = "mumu-libmpv-$env:VERSION-windows-amd64.tar.gz"
+          if ("${{ matrix.variant }}" -eq "default") {
+            $extra += ",mumu-libmpv-$env:VERSION-windows-amd64-src.tar.gz"
+          }
+          go run ./tools/winpackage all `
+            -stage "${{ matrix.stage }}" `
+            -version "$env:VERSION" `
+            -extra "$extra"
+
+      - name: Windows packaging unit tests
+        shell: pwsh
+        run: go test ./internal/diagnostics ./internal/winpe ./internal/winpackage
+
+      - name: Build a synthetic previous installer
+        if: matrix.variant == 'default'
+        shell: pwsh
+        run: |
+          $original = Get-Content mygo.json -Raw
+          try {
+            $previous = $original -replace '"version"\s*:\s*"[^"]+"', '"version": "0.0.9"'
+            Set-Content mygo.json $previous -NoNewline
+            go tool mygo build -platform windows/amd64 -o build-prev
+          } finally {
+            Set-Content mygo.json $original -NoNewline
+          }
+
+      - name: Clean install, upgrade, uninstall, portable
+        if: matrix.variant == 'default'
+        shell: pwsh
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File packaging/windows/test-install.ps1 `
+            -Stage "${{ matrix.stage }}" `
+            -Version "${{ steps.version.outputs.version }}" `
+            -PreviousInstaller "build-prev/windows-amd64/mumu-setup-0.0.9-amd64.exe"
+
+      - name: PowerShell one-line installer
+        if: matrix.variant == 'default'
+        shell: pwsh
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File packaging/windows/test-install-script.ps1 `
+            -Stage "${{ matrix.stage }}"
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: windows-${{ matrix.variant }}
+          path: |
+            ${{ matrix.stage }}/*.exe
+            ${{ matrix.stage }}/*.zip
+            ${{ matrix.stage }}/*.tar.gz
+            ${{ matrix.stage }}/SHA256SUMS
+            ${{ matrix.stage }}/install.ps1
+            ${{ matrix.stage }}/windows-artifact.json
+            ${{ matrix.stage }}/install-evidence.json
+            ${{ matrix.stage }}/install-script-evidence.json
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: windows-evidence-${{ matrix.variant }}
+          path: |
+            ${{ matrix.stage }}/windows-artifact.json
+            ${{ matrix.stage }}/install-evidence.json
+            ${{ matrix.stage }}/install-script-evidence.json
+          if-no-files-found: warn

@@ -185,6 +185,23 @@ Not run:
 A default build still reports `ModeUnsupported`. The flag is not a release
 support claim; the target checklist remains the gate.
 
+## Windows packaging (#57)
+
+The Windows x64 packaging path is implemented: pinned MSYS2 UCRT64 runtime,
+PE/import-closure verification, NSIS installer, portable archive, diagnostics
+and a clean-install smoke script. It has not yet produced a recorded run on this
+machine. The first Windows CI run and the native x64 manual QA are the evidence
+that will be entered here; a green cross-build or a macOS-local package is not a
+substitute.
+
+Pending:
+
+- Windows 11 x64 native install, offline launch, diagnostics, upgrade,
+  uninstall, portable and SmartScreen observation.
+- Windows 10 22H2 run, or an explicit “not verified” status.
+- `mumu_swpresent` Windows GUI playback, pause/PiP, resize and shutdown.
+- Missing `libmpv` and `Sqlitecore.dll` behavior on a clean machine.
+
 ## Verified behavior
 
 - Native MyGo window with embedded libmpv video; no WebView and no external mpv
