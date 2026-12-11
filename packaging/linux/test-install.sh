@@ -260,6 +260,15 @@ check_diagnostics() {
   local home="$1" app="$2" bundle="$3"
   local script='
     set -e
+    ldd "$BUNDLE/libmpv.so.2" >/tmp/ldd.out 2>&1 || {
+      cat /tmp/ldd.out >&2
+      exit 1
+    }
+    cat /tmp/ldd.out
+    if grep -q "not found" /tmp/ldd.out; then
+      echo "libmpv has unresolved dependencies" >&2
+      exit 1
+    fi
     rm -f /tmp/diag.json
     if ! "$APP" --diagnostics --json - >/tmp/diag.json 2>/tmp/diag.err; then
       cat /tmp/diag.err >&2
