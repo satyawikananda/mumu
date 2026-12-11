@@ -202,6 +202,26 @@ Pending:
 - `mumu_swpresent` Windows GUI playback, pause/PiP, resize and shutdown.
 - Missing `libmpv` and `Sqlitecore.dll` behavior on a clean machine.
 
+## Linux packaging (#58)
+
+The Linux x64 packaging path is implemented: pinned Ubuntu 22.04 runtime build
+(glibc 2.35), flat SONAME closure with `$ORIGIN` runpaths, ELF/glibc/dependency
+verification, DEB/RPM/tarball/PKGBUILD artifacts, diagnostics and a container
+install matrix. No recorded runtime build, container install or desktop run
+exists in this repository yet. The first Linux CI run and the manual X11/Wayland
+QA are the evidence that will be entered here; a macOS cross-build or a package
+that was not installed is not a substitute.
+
+Pending:
+
+- First `.github/workflows/linux.yml` run: runtime build, `linpackage` evidence,
+  container install matrix and the distribution-runtime headless tests.
+- Ubuntu 22.04/24.04, Debian 12, Fedora 43 and Arch install, launch, upgrade and
+  uninstall.
+- `mumu_swpresent` Linux GUI playback on X11 and Wayland with audio.
+- Missing `libmpv` and `libSqlitecore.so` behavior on a clean machine.
+- Home directory with spaces and non-ASCII characters through `install.sh`.
+
 ## Verified behavior
 
 - Native MyGo window with embedded libmpv video; no WebView and no external mpv

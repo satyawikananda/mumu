@@ -1,6 +1,6 @@
 # Third-party notices
 
-mumu itself is MIT licensed (see [LICENSE](https://github.com/satyawikananda/mumu/blob/main/LICENSE)). The macOS and Windows apps also ship
+mumu itself is MIT licensed (see [LICENSE](https://github.com/satyawikananda/mumu/blob/main/LICENSE)). The macOS, Windows and Linux apps also ship
 native media libraries that are not MIT. This file records them and the
 obligations that come with redistributing them.
 
@@ -8,9 +8,11 @@ obligations that come with redistributing them.
 
 The macOS app carries libmpv and its dependencies in
 `Contents/Resources/libmpv`; the Windows app carries the same pinned runtime in
-`libmpv` next to `Mumu.exe`. They are built by
-`packaging/macos/build-lgpl-runtime.sh` and
-`packaging/windows/build-lgpl-runtime.sh` from the pinned sources in
+`libmpv` next to `Mumu.exe`; the Linux app carries it in `libmpv` next to
+`/opt/mumu/mumu` or `~/.local/mumu.app/mumu`. They are built by
+`packaging/macos/build-lgpl-runtime.sh`,
+`packaging/windows/build-lgpl-runtime.sh` and
+`packaging/linux/build-lgpl-runtime.sh` from the pinned sources in
 `packaging/macos/mpv-runtime.json`. None of them is built with GPL-only
 components.
 
@@ -26,8 +28,14 @@ components.
 
 Full license texts are in [`packaging/macos/licenses`](https://github.com/satyawikananda/mumu/tree/main/packaging/macos/licenses)
 and [`packaging/windows/licenses`](https://github.com/satyawikananda/mumu/tree/main/packaging/windows/licenses).
-They are copied into the app at `Contents/Resources/licenses` on macOS and
-`licenses/` on Windows.
+They are copied into the app at `Contents/Resources/licenses` on macOS,
+`licenses/` on Windows and `licenses/` on Linux.
+
+Linux also links libraries the distribution provides instead of bundling them:
+OpenSSL 3 (`libssl.so.3`, `libcrypto.so.3`), fontconfig (`libfontconfig.so.1`),
+ALSA (`libasound.so.2`), PulseAudio (`libpulse.so.0`), libstdc++ and libgcc.
+They are not redistributed; the packages declare the matching distribution
+packages, and `libmpv/runtime.json` records the exact closure.
 
 Windows may also carry the MinGW runtime DLLs its PE import closure requires,
 such as `libgcc_s_seh-1.dll`, `libstdc++-6.dll` or `libwinpthread-1.dll`. They are
@@ -47,15 +55,18 @@ directory and start mumu with `MUMU_MPV_LIBRARY=<dir>`, or replace the files in
 `Mumu.app/Contents/Resources/libmpv` and re-sign the app ad hoc
 (`codesign --force --sign - Mumu.app`). On Windows, place the replacement DLLs
 in `libmpv` next to `Mumu.exe`, or set `MUMU_MPV_LIBRARY` to an absolute DLL or
-directory list; the loader never searches the working directory or `PATH`. The
+directory list; the loader never searches the working directory or `PATH`. On
+Linux, replace the files in `/opt/mumu/libmpv` or `~/.local/mumu.app/libmpv`, or
+set `MUMU_MPV_LIBRARY` to a file or a colon-separated directory list. The
 bundled runtime is not covered by mumu's MIT license.
 
 The corresponding source for each pinned version, the exact build flags, and
 the build script are published with every release as
-`mumu-libmpv-<version>-arm64-src.tar.gz` on macOS and
-`mumu-libmpv-<version>-windows-amd64-src.tar.gz` on Windows. The same material is
-in this repository at `packaging/macos/` and `packaging/windows/`, so the source
-stays available with the binary.
+`mumu-libmpv-<version>-arm64-src.tar.gz` on macOS,
+`mumu-libmpv-<version>-windows-amd64-src.tar.gz` on Windows and
+`mumu-libmpv-<version>-linux-amd64-src.tar.gz` on Linux. The same material is
+in this repository at `packaging/macos/`, `packaging/windows/` and
+`packaging/linux/`, so the source stays available with the binary.
 
 ### Build-only tools
 
@@ -65,9 +76,9 @@ not part of the shipped runtime.
 
 ## Bundled SQLite module
 
-`Contents/Resources/libSqlitecore.dylib` on macOS and `Sqlitecore.dll` on
-Windows are MyGo 0.9's SQLite native module. It is built from the pinned MyGo
-module's Zig sources and compiles SQLite's amalgamation.
+`Contents/Resources/libSqlitecore.dylib` on macOS, `Sqlitecore.dll` on Windows
+and `libSqlitecore.so` on Linux are MyGo 0.9's SQLite native module. It is built
+from the pinned MyGo module's Zig sources and compiles SQLite's amalgamation.
 
 | Component | Version | License | Source |
 | --- | --- | --- | --- |
@@ -76,8 +87,8 @@ module's Zig sources and compiles SQLite's amalgamation.
 
 SQLite is public domain, so it carries no redistribution obligation. The
 module is delivered by `mygo build`; macOS signs it with the app, while the
-Windows candidate is unsigned. The packaged app never downloads native code at
-run time.
+Windows and Linux candidates are unsigned. The packaged app never downloads
+native code at run time.
 
 ## Bundled UI assets
 

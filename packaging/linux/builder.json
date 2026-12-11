@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "target": "linux/amd64",
+  "platform": "linux/amd64",
+  "image": "ubuntu:22.04",
+  "digest": "sha256:b000e69a50ff940390233025e7a337fb8469b509e2334fa4d018ac30f3e18cdb",
+  "glibc": "2.35",
+  "packages": [
+    "build-essential",
+    "cmake",
+    "ninja-build",
+    "pkg-config",
+    "patchelf",
+    "nasm",
+    "python3",
+    "python3-venv",
+    "xz-utils",
+    "libasound2-dev",
+    "libpulse-dev",
+    "libssl-dev",
+    "libfontconfig1-dev"
+  ],
+  "notes": "Ubuntu 22.04 LTS pins the glibc 2.35 symbol baseline. The image digest is the multi-architecture index published by Docker Hub; the build runs with --platform linux/amd64. Toolchain package versions are whatever that image served, and are recorded in lib/runtime.json."
+}

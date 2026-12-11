@@ -129,11 +129,12 @@ and must not grow without a bound. Credentials are not stored; only sanitized
   MyGo surface. macOS OpenGL is deprecated, so the bridge stays replaceable.
 - The app does not claim direct Metal interop, zero-copy rendering, hardware
   decoding, frame-perfect presentation or support for every codec or provider.
-- Windows and Linux adapters may compile, but they are not supported releases.
-  Default engine builds are headless: there is no video presentation, so the app
-  refuses Play instead of playing audio or claiming a picture. The experimental
-  `mumu_swpresent` software bitmap path is not target-validated. Headless
-  capability does not imply a supported desktop player.
+- Windows and Linux adapters may compile, and their x64 packages are candidates,
+  but they are not supported releases. Default engine builds are headless: there
+  is no video presentation, so the app refuses Play instead of playing audio or
+  claiming a picture. The experimental `mumu_swpresent` software bitmap path is
+  not target-validated. Headless capability and a green packaging pipeline do
+  not imply a supported desktop player.
 
 ## Related documents
 
