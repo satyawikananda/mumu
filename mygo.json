@@ -9,5 +9,33 @@
   "main": "./cmd/mumu",
   "macos": {
     "minimumSystemVersion": "13.0"
+  },
+  "linux": {
+    "maintainer": "satyawikananda <satyawikananda456@gmail.com>",
+    "comment": "Watch live TV channels in a native desktop player",
+    "categories": ["AudioVideo", "Video", "Player"],
+    "webview": false,
+    "command": "mumu",
+    "formats": ["deb", "rpm", "pkgbuild"],
+    "depends": {
+      "deb": [
+        "libasound2 | libasound2t64",
+        "libpulse0",
+        "libssl3 | libssl3t64",
+        "libfontconfig1",
+        "libstdc++6",
+        "libgcc-s1"
+      ],
+      "rpm": [
+        "libasound.so.2()(64bit)",
+        "libpulse.so.0()(64bit)",
+        "libssl.so.3()(64bit)",
+        "libcrypto.so.3()(64bit)",
+        "libfontconfig.so.1()(64bit)",
+        "libstdc++.so.6()(64bit)",
+        "libgcc_s.so.1()(64bit)"
+      ],
+      "arch": ["alsa-lib", "libpulse", "openssl", "fontconfig", "gcc-libs"]
+    }
   }
 }

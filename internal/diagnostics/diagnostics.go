@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"mumu/internal/mpvmanifest"
 	"mumu/internal/winpe"
 )
 
@@ -123,7 +124,7 @@ func Collect(ctx context.Context, cfg Config) Report {
 		report.Checks = append(report.Checks, checkRuntimeDirectory(cfg))
 		report.Checks = append(report.Checks, checkSQLiteModule(cfg))
 		report.Checks = append(report.Checks, checkNotices(cfg.Resources))
-		if cfg.GOOS == "windows" {
+		if cfg.GOOS == "windows" || cfg.GOOS == "linux" {
 			report.Checks = append(report.Checks, checkRuntimeManifest(cfg.Resources))
 		}
 	}
@@ -298,11 +299,22 @@ func checkNotices(resources string) Check {
 }
 
 func checkRuntimeManifest(resources string) Check {
-	path := filepath.Join(resources, "libmpv", "runtime.json")
-	if _, err := os.Stat(path); err != nil {
-		return Check{Name: "runtime-manifest", Status: StatusWarn, Detail: "missing " + path}
+	dir := filepath.Join(resources, "libmpv")
+	manifest, err := mpvmanifest.Read(dir)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return Check{Name: "runtime-manifest", Status: StatusWarn, Detail: err.Error()}
+		}
+		return Check{Name: "runtime-manifest", Status: StatusError, Detail: err.Error()}
 	}
-	return Check{Name: "runtime-manifest", Status: StatusOK, Detail: path}
+	if err := manifest.Verify(dir); err != nil {
+		return Check{Name: "runtime-manifest", Status: StatusError, Detail: err.Error()}
+	}
+	return Check{
+		Name:   "runtime-manifest",
+		Status: StatusOK,
+		Detail: fmt.Sprintf("%d files verified", len(manifest.Files)),
+	}
 }
 
 func checkPresentation(presentation string) Check {
