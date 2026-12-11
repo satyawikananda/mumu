@@ -126,21 +126,17 @@ jobs:
           trap - EXIT
           cp /tmp/mygo.json.bak mygo.json
 
+      - name: Stage the container test tree
+        run: |
+          set -euo pipefail
+          mkdir -p build/linux-test
+          cp -a "${{ matrix.out }}/linux-amd64/." build/linux-test/
+          find build/linux-test -maxdepth 1 -name 'mumu-libmpv-*' -delete
+
       - uses: actions/upload-artifact@v6
         with:
           name: linux-${{ matrix.variant }}
-          path: |
-            ${{ matrix.out }}/linux-amd64/mumu_*.deb
-            ${{ matrix.out }}/linux-amd64/mumu-*.rpm
-            ${{ matrix.out }}/linux-amd64/mumu-*-linux-amd64.tar.gz
-            ${{ matrix.out }}/linux-amd64/mumu-libmpv-*-linux-amd64-src.tar.gz
-            ${{ matrix.out }}/linux-amd64/mumu-libmpv-*-linux-amd64.tar.gz
-            ${{ matrix.out }}/linux-amd64/mumu-256x256.png
-            ${{ matrix.out }}/linux-amd64/mumu-512x512.png
-            ${{ matrix.out }}/linux-amd64/PKGBUILD
-            ${{ matrix.out }}/linux-amd64/install.sh
-            ${{ matrix.out }}/linux-amd64/linux-artifact.json
-            ${{ matrix.out }}/linux-amd64/SHA256SUMS
+          path: build/linux-test
           if-no-files-found: error
 
       - name: Upload the previous stage
