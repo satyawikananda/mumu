@@ -33,9 +33,10 @@ They are copied into the app at `Contents/Resources/licenses` on macOS,
 
 Linux also links libraries the distribution provides instead of bundling them:
 OpenSSL 3 (`libssl.so.3`, `libcrypto.so.3`), fontconfig (`libfontconfig.so.1`),
-ALSA (`libasound.so.2`), PulseAudio (`libpulse.so.0`), libstdc++ and libgcc.
-They are not redistributed; the packages declare the matching distribution
-packages, and `libmpv/runtime.json` records the exact closure.
+ALSA (`libasound.so.2`), PulseAudio (`libpulse.so.0`), zlib (`libz.so.1`),
+libstdc++ and libgcc. They are not redistributed; the packages declare the
+matching distribution packages, and `libmpv/runtime.json` records the exact
+closure.
 
 Windows may also carry the MinGW runtime DLLs its PE import closure requires,
 such as `libgcc_s_seh-1.dll`, `libstdc++-6.dll` or `libwinpthread-1.dll`. They are

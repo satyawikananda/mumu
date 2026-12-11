@@ -207,6 +207,7 @@ check_metadata() {
         echo "$depends" | grep -q libfontconfig1
         echo "$depends" | grep -q libstdc++6
         echo "$depends" | grep -q libgcc-s1
+        echo "$depends" | grep -q zlib1g
         if echo "$depends" | grep -qi webkit; then
           echo "the package depends on WebKitGTK" >&2
           exit 1
@@ -224,6 +225,7 @@ check_metadata() {
         echo "$requires" | grep -q "libcrypto.so.3()(64bit)"
         echo "$requires" | grep -q "libfontconfig.so.1()(64bit)"
         echo "$requires" | grep -q "libstdc++.so.6()(64bit)"
+        echo "$requires" | grep -q "libz.so.1()(64bit)"
         if echo "$requires" | grep -qi webkit; then
           echo "the package requires WebKitGTK" >&2
           exit 1
@@ -240,6 +242,7 @@ check_metadata() {
         echo "$depends" | grep -q "openssl"
         echo "$depends" | grep -q "fontconfig"
         echo "$depends" | grep -q "gcc-libs"
+        echo "$depends" | grep -q "zlib"
         if echo "$depends" | grep -qi webkit2gtk; then
           echo "the package depends on WebKitGTK" >&2
           exit 1

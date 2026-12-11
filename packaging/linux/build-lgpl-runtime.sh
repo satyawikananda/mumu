@@ -222,6 +222,7 @@ fetch HarfBuzz harfbuzz.tar.gz
 extract harfbuzz.tar.gz harfbuzz-15.1.0
 meson_build harfbuzz "$src/harfbuzz-15.1.0" -Dglib=disabled -Dgobject=disabled \
   -Dfreetype=disabled -Dcairo=disabled -Dicu=disabled -Dgraphite2=disabled \
+  -Draster=disabled -Dvector=disabled \
   -Dtests=disabled -Ddocs=disabled -Dintrospection=disabled -Dutilities=disabled -Dbenchmark=disabled
 
 fetch libass libass.tar.xz

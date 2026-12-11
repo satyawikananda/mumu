@@ -77,6 +77,11 @@ var systemLibraries = map[string]systemLibrary{
 		RPM:  []string{"libfontconfig.so.1()(64bit)"},
 		Arch: []string{"fontconfig"},
 	},
+	"libz.so.1": {
+		Deb:  []string{"zlib1g"},
+		RPM:  []string{"libz.so.1()(64bit)"},
+		Arch: []string{"zlib"},
+	},
 }
 
 func isSystemLibrary(soname string) bool {

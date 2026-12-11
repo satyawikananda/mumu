@@ -95,10 +95,10 @@ when the manifest, file hashes, SONAMEs, `$ORIGIN` runpaths or symbol versions
 do not match.
 
 System libraries the bundle links: `libasound.so.2`, `libpulse.so.0`,
-`libssl.so.3`, `libcrypto.so.3`, `libfontconfig.so.1`, `libstdc++.so.6` and
-`libgcc_s.so.1`, with glibc and the dynamic loader. `mygo.json` declares the
-matching packages for DEB, RPM and Arch, and the verifier proves that
-declaration matches the actual ELF closure.
+`libssl.so.3`, `libcrypto.so.3`, `libfontconfig.so.1`, `libstdc++.so.6`,
+`libgcc_s.so.1` and `libz.so.1`, with glibc and the dynamic loader. `mygo.json`
+declares the matching packages for DEB, RPM and Arch, and the verifier proves
+that declaration matches the actual ELF closure.
 
 ## Build
 
