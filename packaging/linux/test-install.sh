@@ -269,10 +269,16 @@ check_diagnostics() {
       echo "libmpv has unresolved dependencies" >&2
       exit 1
     fi
+    if ! LD_BIND_NOW=1 ldd -r "$BUNDLE/libmpv.so.2" >/tmp/lddr.out 2>&1; then
+      cat /tmp/lddr.out >&2
+      exit 1
+    fi
     rm -f /tmp/diag.json
     if ! "$APP" --diagnostics --json - >/tmp/diag.json 2>/tmp/diag.err; then
       cat /tmp/diag.err >&2
       cat /tmp/diag.json >&2
+      LD_DEBUG=libs "$APP" --diagnostics --json - >/dev/null 2>/tmp/lddebug.err || true
+      tail -120 /tmp/lddebug.err >&2
       exit 1
     fi
     grep -q "\"name\": \"runtime\"" /tmp/diag.json
