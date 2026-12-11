@@ -28,11 +28,6 @@ work="${MUMU_LINUX_RUNTIME_WORK:-$root/build/linux-runtime-work}"
 out="${MUMU_LINUX_RUNTIME_OUT:-$root/build/linux-runtime}"
 jobs="${MUMU_LINUX_RUNTIME_JOBS:-4}"
 
-command -v python3 >/dev/null || {
-  echo "python3 is required" >&2
-  exit 1
-}
-
 builder_value() {
   python3 - "$builder" "$1" <<'PY'
 import json, sys
@@ -44,12 +39,15 @@ print(value)
 PY
 }
 
-image="$(builder_value image)"
-digest="$(builder_value digest)"
-baseline="$(builder_value glibc)"
-platform="$(builder_value platform)"
-
 if [[ "${MUMU_LINUX_RUNTIME_NATIVE:-0}" != "1" ]]; then
+  command -v python3 >/dev/null || {
+    echo "python3 is required" >&2
+    exit 1
+  }
+  image="$(builder_value image)"
+  digest="$(builder_value digest)"
+  platform="$(builder_value platform)"
+
   engine="${MUMU_CONTAINER_ENGINE:-docker}"
   command -v "$engine" >/dev/null || {
     echo "missing container engine: $engine" >&2
@@ -92,9 +90,23 @@ test "$(uname -m)" = x86_64 || {
   exit 1
 }
 
+# The pinned image has no python3, but reading builder.json and the build
+# packages needs it. Install it first; the package list repeats it harmlessly.
 if [[ "$(id -u)" = 0 ]]; then
   export DEBIAN_FRONTEND=noninteractive
   apt-get update
+  apt-get install -y --no-install-recommends python3
+fi
+command -v python3 >/dev/null || {
+  echo "python3 is required" >&2
+  exit 1
+}
+image="$(builder_value image)"
+digest="$(builder_value digest)"
+baseline="$(builder_value glibc)"
+platform="$(builder_value platform)"
+
+if [[ "$(id -u)" = 0 ]]; then
   mapfile -t packages < <(python3 - "$builder" <<'PY'
 import json, sys
 with open(sys.argv[1], encoding="utf-8") as source:
