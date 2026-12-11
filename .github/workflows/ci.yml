@@ -99,7 +99,10 @@ jobs:
 
   package:
     name: package (arm64)
-    runs-on: macos-15
+    # macos-latest is the supported arm64 image (currently macos-26); the
+    # retired macos-15 label queued forever and was cancelled. The first step
+    # still asserts uname -m = arm64 so an x64 image fails fast.
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v7
 
