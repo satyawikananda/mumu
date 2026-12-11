@@ -165,10 +165,12 @@ PY
   fi
   python3 - "$src/$archive" "$sha" <<'PY'
 import hashlib, sys
+digest = hashlib.sha256()
 with open(sys.argv[1], "rb") as source:
-    actual = hashlib.file_digest(source, "sha256").hexdigest()
-if actual != sys.argv[2]:
-    raise SystemExit("source checksum mismatch: " + actual)
+    for chunk in iter(lambda: source.read(1024 * 1024), b""):
+        digest.update(chunk)
+if digest.hexdigest() != sys.argv[2]:
+    raise SystemExit("source checksum mismatch: " + digest.hexdigest())
 PY
 }
 
