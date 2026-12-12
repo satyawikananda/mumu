@@ -129,8 +129,8 @@ func TestInspectRejectsNonELF(t *testing.T) {
 	}
 }
 
-// A Go test binary is a real ELF on Linux; Inspect reads its header and treats
-// the missing dynamic symbol table as a static executable.
+// A Go test binary is a real ELF on Linux; Inspect reads its header and any
+// dynamic symbol versions the cgo or race runtime brought in.
 func TestInspectSelf(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skip("the test binary is not ELF on " + runtime.GOOS)
@@ -147,8 +147,5 @@ func TestInspectSelf(t *testing.T) {
 	if !image.IsExecutable() {
 		t.Fatalf("self = class %v machine %v type %v, want an x86-64 executable",
 			image.Class, image.Machine, image.Type)
-	}
-	if len(image.Versions) != 0 {
-		t.Fatalf("static Go executable needs versions %v, want none", image.Versions)
 	}
 }
