@@ -29,13 +29,17 @@ Silicon models, Intel Macs or other macOS versions.
 | MyGo lifetime vet | `go tool mygo vet .` |
 | Formatting | `gofmt -l ./cmd ./internal third_party/go-mpv` |
 | Vendored binding | `cd third_party/go-mpv && go vet ./... && go test ./...` |
-| Lint | `golangci-lint run ./cmd/... ./internal/...` |
+| Lint | `golangci-lint run ./cmd/... ./internal/... ./tools/linpackage/...` |
 | Headless engine, loader and software render | `MUMU_MPV_LIBRARY=<dir> MUMU_MPV_INCLUDE=<dir> bash packaging/qa/test-headless.sh` |
 | Bundle | `make package` |
 | Bundle gate | `packaging/macos/verify-app.sh` |
 | Windows package | `go run ./tools/winpackage all -stage build/windows-amd64 -version <version>` |
 | Windows smoke | `packaging/windows/test-install.ps1 -Stage build/windows-amd64` |
 | Windows one-liner | `packaging/windows/test-install-script.ps1 -Stage build/windows-amd64` |
+| Linux runtime | `bash packaging/linux/build-lgpl-runtime.sh` |
+| Linux package | `bash packaging/linux/package.sh` |
+| Linux stage gate | `go run ./tools/linpackage all -stage build/linux-amd64 -version <version>` |
+| Linux container install | `bash packaging/linux/test-install.sh <deb\|rpm\|arch\|tar> build/linux-amd64` |
 | Cross-build | `GOOS=<os> GOARCH=<arch> CGO_ENABLED=0 go build ./...` |
 
 `golangci-lint` may be absent on a maintainer machine; CI runs it. A skipped
@@ -53,6 +57,16 @@ UCRT64, packages the default and `mumu_swpresent` QA stages, verifies the PE
 closure and runtime manifest, runs the clean-install smoke test and uploads the
 installer, portable archive, runtime/source archives and checksums. It is not a
 release workflow.
+
+`.github/workflows/linux.yml` builds the pinned runtime in the Ubuntu 22.04
+container from `packaging/linux/builder.json`, packages the default and
+`mumu_swpresent` stages, verifies the ELF closure and runtime manifest, runs
+`packaging/qa/test-headless.sh` against the distribution runtime, and installs
+the DEB, RPM, PKGBUILD and tarball in clean containers. The containers check
+installation, desktop files, the bundled runtime, upgrade, offline launch,
+uninstall and data preservation. They are not GUI proof. On the first recorded
+matrix (PR #71, commit `0e25759`), the runtime build, both stages, the headless
+tests and all six container rows passed.
 
 ```powershell
 # Windows runner or clean VM
@@ -157,6 +171,46 @@ artifact SHA-256, commands and screenshots.
 
 UTM Windows 11 ARM64 with x64 emulation is supplementary evidence only. It does
 not satisfy the native x64 or Windows 10 acceptance.
+
+### Linux x64 packaging
+
+Run on a clean native Ubuntu 22.04, Ubuntu 24.04, Debian 12, Fedora 43 and Arch
+Linux x86-64 machine, with no Go, MyGo or manual mpv installation. Record the
+distribution, kernel, desktop session (X11 or Wayland), artifact SHA-256 and
+commands. Container runs are already automated; this section is the desktop
+run they cannot replace.
+
+1. Verify `SHA256SUMS`, install the DEB, RPM or PKGBUILD, and confirm
+   `/usr/bin/mumu`, the applications-menu entry and the icon.
+2. Launch from the menu. The default build shows the normal startup page and
+   refuses Play with an actionable message instead of playing audio only.
+3. Run `mumu --diagnostics --json -`; `storage`, `runtime` and `libmpv` are ok,
+   `presentation` is `unsupported`, and the runtime detail names
+   `/opt/mumu/libmpv/libmpv.so.2`.
+4. Repeat on a Wayland session and, where available, an X11 session. Resize,
+   fullscreen, move between monitors and check fractional scaling.
+5. On a QA machine only, install the `mumu_swpresent` artifact and play an
+   authorized HLS/MPEG-TS fixture. Verify video, audible audio through
+   PulseAudio and through PipeWire, pause, live-edge resume, PiP, resize,
+   fullscreen and shutdown.
+6. Install a synthetic older version over the installed one. The desktop entry,
+   command and icon still resolve; `$XDG_CONFIG_HOME/Mumu/mumu.db` keeps its
+   favorites and recent channels.
+7. Remove `libmpv/libmpv.so.2` and `libSqlitecore.so` one at a time.
+   Diagnostics reports runtime exit 4 or storage exit 3; the app does not crash
+   or play audio without a picture. Restore both.
+8. Uninstall with the package manager. `/opt/mumu`, `/usr/bin/mumu` and the
+   desktop entry are gone; the user data directory remains.
+9. Install the tarball with `install.sh` as a normal user whose home directory
+   contains a space and non-ASCII characters. Upgrade it, then run
+   `install.sh --uninstall`; the app and links are gone and the library
+   remains.
+10. Disconnect the network and launch again: no runtime or SQLite module is
+    downloaded, and the app opens with honest network errors only where it
+    needs the network.
+
+The container matrix in `.github/workflows/linux.yml` pins the image digest it
+ran on. Fedora and Arch move forward; a newer image needs a new recorded run.
 
 ### Software-rendering spike (Windows/Linux)
 

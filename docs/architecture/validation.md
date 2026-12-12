@@ -202,6 +202,43 @@ Pending:
 - `mumu_swpresent` Windows GUI playback, pause/PiP, resize and shutdown.
 - Missing `libmpv` and `Sqlitecore.dll` behavior on a clean machine.
 
+## Linux packaging (#58)
+
+The Linux x64 packaging path is implemented: pinned Ubuntu 22.04 runtime build
+(glibc 2.35), flat SONAME closure with `$ORIGIN` runpaths, ELF/glibc/dependency
+verification, DEB/RPM/tarball/PKGBUILD artifacts, diagnostics and a container
+install matrix.
+
+Recorded by `.github/workflows/linux.yml` on PR #71, commit `0e25759`:
+
+- The pinned runtime built on Ubuntu 22.04: libmpv 0.42.0, FFmpeg 9.0.2,
+  libplacebo 7.387.0, libass 0.17.5, glibc 2.35, maximum GLIBCXX 3.4.29.
+- `tools/linpackage` verified the default and `mumu_swpresent` stages: 15
+  libraries, 35,517,016 bytes, SONAME and dependency closure, glibc baseline,
+  declared packages, desktop entry, icon, notices and checksums.
+- The distribution runtime passed the loader, ABI, header and software-render
+  tests in `packaging/qa/test-headless.sh`.
+- Clean containers installed the package, verified the runtime manifest hashes
+  and runtime load with `--diagnostics`, upgraded from a synthetic 0.0.9,
+  relaunched offline, uninstalled and kept the library:
+  - Ubuntu 22.04 and 24.04 (DEB)
+  - Debian 12 (DEB)
+  - Fedora 43 (RPM)
+  - Arch Linux at the recorded image digest (PKGBUILD)
+  - Ubuntu 22.04 tarball with `install.sh`, including a home path with a space
+    and non-ASCII characters
+- Ubuntu 24.04 needs `libasound2t64 | libasound2`; the reverse order selected
+  `liboss4-salsa-asound2`, an OSS4 stub without `snd_pcm_get_chmap@ALSA_0.9`.
+
+Not run:
+
+- Any Linux GUI session, X11/Wayland playback, audio, overlay, resize,
+  fullscreen or PiP. Container installs are not GUI proof.
+- A native Linux desktop install, upgrade and uninstall by hand; the container
+  rows cover package-manager and `install.sh` upgrade and uninstall only.
+- The default build still refuses Play; `mumu_swpresent` is QA-only until #56
+  records the Ubuntu presentation evidence and the tag is promoted.
+
 ## Verified behavior
 
 - Native MyGo window with embedded libmpv video; no WebView and no external mpv

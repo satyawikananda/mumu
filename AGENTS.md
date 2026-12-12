@@ -83,6 +83,7 @@ in `internal/`.
 | PiP | Floating native window with one retained view/session | Lifecycle/Spaces/stacking observed on the tested Mac |
 | Persistence | SQLite via the MyGo plugin and its native module, local only | Implemented; native module loader since MyGo 0.9 |
 | Windows packaging | MyGo 0.9 NSIS installer, portable ZIP and pinned LGPL runtime | Candidate implemented; default Play refuses, release gate waits for #56 Windows GUI evidence |
+| Linux packaging | MyGo 0.9 DEB, RPM, tarball, PKGBUILD and pinned LGPL runtime | Candidate implemented; default Play refuses, release gate waits for #56 Ubuntu GUI evidence and Linux desktop QA |
 | Built-in discovery | iptv-org as a labelled community list, not rights clearance | Implemented |
 | Playlist format | M3U playlist and direct supported stream URLs | Implemented |
 | Backend / auth | None for MVP | Decided |
@@ -235,6 +236,11 @@ keeps all pointer input. See [Video surface](docs/architecture/video-surface.md)
   artifact is not a release: the default build still refuses Play and the
   Windows 10/11 native x64 QA and #56 GUI evidence must be recorded before a
   release claim.
+- **Linux packaging (#58):** the DEB, RPM, tarball, PKGBUILD, pinned Ubuntu
+  22.04 runtime, ELF/glibc closure and container install matrix are candidates.
+  A green CI artifact is not a release: the default build still refuses Play and
+  the Linux desktop X11/Wayland QA and #56 Ubuntu GUI evidence must be recorded
+  before a release claim.
 - **Release:** packaging, licensing, resource checks and manual macOS QA.
 - **UI foundation:** MyGo upgrade, native overlay gate, tokens and shared
   components, Control Center, page integration, accessibility and release QA.
@@ -270,8 +276,10 @@ docs/release/         # Packaging, testing and release checklist
 resources/            # Packaged icon, licenses, third-party notices
 packaging/macos/      # LGPL runtime build and macOS release gates
 packaging/windows/    # Windows runtime build, packaging, clean-install QA
+packaging/linux/      # Linux runtime build, packaging, container install QA
 packaging/qa/         # headless native evidence and soak helpers
 tools/winpackage/     # Windows stage, PE closure, portable ZIP and checksums
+tools/linpackage/     # Linux stage, ELF closure and release checksums
 tools/hlsfixture/     # Synthetic HLS fixture for local playback tests
 ```
 
@@ -350,8 +358,9 @@ Before claiming completion:
   - `go tool mygo dev` for a live-reloading native run.
   - `go test ./...`; use `go test -race ./...` before delivery (race needs cgo).
   - `go vet ./...` and `go tool mygo vet .` for MyGo UI lifetime checks.
-  - `gofmt -l ./cmd ./internal third_party/go-mpv` (must print nothing).
-  - `golangci-lint run ./cmd/... ./internal/...` when the tool is installed, or `make lint`.
+  - `gofmt -l ./cmd ./internal ./tools third_party/go-mpv` (must print nothing).
+  - `golangci-lint run ./cmd/... ./internal/... ./tools/linpackage/...` when the
+    tool is installed, or `make lint`.
   - `cd third_party/go-mpv && go vet ./... && go test ./...` because it is a separate module.
   - `make package` for the full macOS release: LGPL runtime, `go tool mygo build`,
     and `packaging/macos/verify-app.sh`.
@@ -365,6 +374,15 @@ Before claiming completion:
     for clean install, reinstall, missing runtime, uninstall and portable checks.
   - `packaging/windows/test-install-script.ps1 -Stage build/windows-amd64` on
     Windows for the downloadable `install.ps1` asset and its SHA-256 check.
+  - `make package-linux` on a machine with Docker, or `make linux-runtime` then
+    `make package-linux` on Linux x86-64, for the DEB, RPM, tarball and
+    PKGBUILD. The Linux CI workflow is the authoritative build.
+  - `go run ./tools/linpackage all -stage build/linux-amd64 -version <version>`
+    for ELF identity, SONAME/closure, glibc baseline, desktop integration,
+    runtime manifest and `SHA256SUMS`.
+  - `bash packaging/linux/test-install.sh <deb|rpm|arch|tar> build/linux-amd64`
+    with Docker for clean install, desktop files, offline launch, upgrade,
+    uninstall and data preservation.
   - On a machine with libmpv, `MUMU_MPV_LIBRARY=<dir>` plus `MUMU_MPV_TEST=1`/`MUMU_MPV_HEADER_TEST=1` for the gated `internal/player/libmpv` integration tests. A skip is not a pass.
   - `MUMU_MPV_LIBRARY=<dir> MUMU_MPV_INCLUDE=<dir> bash packaging/qa/test-headless.sh` for the loader, ABI, header and address-policy evidence. It fails when a required test is skipped.
 - For native media work, record **OS, architecture, MyGo/libmpv versions, command, observable output, and tested stream type**.

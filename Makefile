@@ -4,7 +4,8 @@ APP ?= build/darwin-arm64/Mumu.app
 DMG ?= build/darwin-arm64/mumu-$(VERSION)-arm64.dmg
 
 .PHONY: dev build test vet fmt fmt-check lint ci runtime prepare-runtime \
-	package verify-app clean-runtime qa-sample windows-runtime package-windows package-windows-sw
+	package verify-app clean-runtime qa-sample windows-runtime package-windows package-windows-sw \
+	linux-runtime prepare-linux-runtime package-linux package-linux-sw
 
 dev:
 	$(GO) tool mygo dev
@@ -30,7 +31,7 @@ fmt-check:
 	if [ -n "$$out" ]; then echo "gofmt needed:"; echo "$$out"; exit 1; fi
 
 lint:
-	golangci-lint run ./cmd/... ./internal/...
+	golangci-lint run ./cmd/... ./internal/... ./tools/linpackage/...
 
 ci: fmt-check vet test
 
@@ -53,7 +54,8 @@ verify-app:
 	./packaging/macos/verify-app.sh $(APP) $(DMG)
 
 clean-runtime:
-	rm -rf build/runtime resources/darwin-arm64/libmpv resources/windows-amd64/libmpv
+	rm -rf build/runtime resources/darwin-arm64/libmpv resources/windows-amd64/libmpv \
+		build/linux-runtime resources/linux-amd64/libmpv
 
 windows-runtime:
 	bash packaging/windows/build-lgpl-runtime.sh
@@ -64,6 +66,19 @@ package-windows:
 package-windows-sw:
 	VERSION=$(VERSION) MUMU_WINDOWS_TAGS=mumu_swpresent MUMU_WINDOWS_OUT=build/swpresent \
 		bash packaging/windows/package.sh
+
+linux-runtime:
+	bash packaging/linux/build-lgpl-runtime.sh
+
+prepare-linux-runtime:
+	bash packaging/linux/prepare-runtime.sh
+
+package-linux:
+	VERSION=$(VERSION) bash packaging/linux/package.sh
+
+package-linux-sw:
+	VERSION=$(VERSION) MUMU_LINUX_TAGS=mumu_swpresent MUMU_LINUX_OUT=build/swpresent \
+		bash packaging/linux/package.sh
 
 qa-sample:
 	@test -n "$(PID)" || { echo "usage: make qa-sample PID=<pid> SECONDS=3600 DIR=build/qa"; exit 1; }

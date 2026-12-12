@@ -206,7 +206,7 @@ Without `--json`, the report is written to `%APPDATA%\Mumu\logs\diagnostics.json
 - app version, OS build, architecture and paths;
 - amd64 PE headers for the app, SQLite module and runtime DLLs;
 - the non-system DLL closure;
-- `libmpv/runtime.json` presence;
+- `libmpv/runtime.json` verifies every runtime DLL's size and SHA-256;
 - storage open/close;
 - runtime load and client API;
 - presentation mode (`unsupported` in the default build, `software` with

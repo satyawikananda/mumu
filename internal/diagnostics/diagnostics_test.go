@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"mumu/internal/mpvmanifest"
 )
 
 func TestCollectHealthyDarwin(t *testing.T) {
@@ -145,4 +147,64 @@ func findCheck(t *testing.T, report Report, name string) Check {
 	}
 	t.Fatalf("check %q not found: %+v", name, report.Checks)
 	return Check{}
+}
+
+func TestRuntimeManifest(t *testing.T) {
+	resources := t.TempDir()
+	dir := filepath.Join(resources, "libmpv")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatalf("MkdirAll: %v", err)
+	}
+
+	missing := checkRuntimeManifest(resources)
+	if missing.Name != "runtime-manifest" || missing.Status != StatusWarn {
+		t.Fatalf("missing manifest = %+v, want a warning", missing)
+	}
+
+	if err := os.WriteFile(filepath.Join(dir, "runtime.json"), []byte("{}"), 0o600); err != nil {
+		t.Fatalf("WriteFile: %v", err)
+	}
+	if invalid := checkRuntimeManifest(resources); invalid.Status != StatusError {
+		t.Fatalf("empty manifest = %+v, want an error", invalid)
+	}
+
+	library := filepath.Join(dir, "libmpv.so.2")
+	if err := os.WriteFile(library, []byte("runtime bytes"), 0o600); err != nil {
+		t.Fatalf("WriteFile: %v", err)
+	}
+	sum, err := mpvmanifest.SHA256(library)
+	if err != nil {
+		t.Fatalf("SHA256: %v", err)
+	}
+	manifest := mpvmanifest.Manifest{
+		Schema: 1,
+		Target: "linux/amd64",
+		Features: mpvmanifest.Features{
+			Video: "software",
+			GLIBC: "2.35",
+		},
+		Files: []mpvmanifest.File{{
+			Name:   "libmpv.so.2",
+			Bytes:  int64(len("runtime bytes")),
+			SHA256: sum,
+		}},
+	}
+	data, err := json.Marshal(manifest)
+	if err != nil {
+		t.Fatalf("Marshal: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "runtime.json"), data, 0o600); err != nil {
+		t.Fatalf("WriteFile: %v", err)
+	}
+	present := checkRuntimeManifest(resources)
+	if present.Status != StatusOK {
+		t.Fatalf("present manifest = %+v, want ok", present)
+	}
+
+	if err := os.WriteFile(library, []byte("tampered byte"), 0o600); err != nil {
+		t.Fatalf("WriteFile: %v", err)
+	}
+	if tampered := checkRuntimeManifest(resources); tampered.Status != StatusError {
+		t.Fatalf("tampered runtime = %+v, want an error", tampered)
+	}
 }
