@@ -64,7 +64,9 @@ container from `packaging/linux/builder.json`, packages the default and
 `packaging/qa/test-headless.sh` against the distribution runtime, and installs
 the DEB, RPM, PKGBUILD and tarball in clean containers. The containers check
 installation, desktop files, the bundled runtime, upgrade, offline launch,
-uninstall and data preservation. They are not GUI proof.
+uninstall and data preservation. They are not GUI proof. On the first recorded
+matrix (PR #71, commit `0e25759`), the runtime build, both stages, the headless
+tests and all six container rows passed.
 
 ```powershell
 # Windows runner or clean VM

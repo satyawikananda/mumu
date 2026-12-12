@@ -1,10 +1,12 @@
 # Linux packaging
 
 Status: **candidate**. The Linux amd64 stage builds, verifies and installs in
-clean containers, but no desktop X11/Wayland run is recorded yet and no Linux
-artifact is published. Default builds still refuse Play until the software
-presentation path is promoted and its Ubuntu 24.04 evidence is recorded (#56).
-The `mumu_swpresent` variant exists only for that QA work.
+clean containers; the first CI matrix is recorded in
+[validation](../architecture/validation.md#linux-packaging-58). No desktop
+X11/Wayland run is recorded yet and no Linux artifact is published. Default
+builds still refuse Play until the software presentation path is promoted and
+its Ubuntu 24.04 evidence is recorded (#56). The `mumu_swpresent` variant exists
+only for that QA work.
 
 Ubuntu 22.04 LTS, Ubuntu 24.04 LTS, Debian 12, Fedora 43 and current Arch
 Linux on x86-64 are the candidate matrix. The release claim is made only after
@@ -59,10 +61,14 @@ install script has to preserve them.
 | Distribution | Package | Notes |
 | --- | --- | --- |
 | Ubuntu 22.04 LTS | DEB | Container matrix row; glibc 2.35 baseline, GTK 3.24 |
-| Ubuntu 24.04 LTS | DEB | Container matrix row; `libasound2t64` and `libssl3t64` alternatives |
+| Ubuntu 24.04 LTS | DEB | Container matrix row; `libasound2t64` and `libssl3t64` are listed first |
 | Debian 12 | DEB | Container matrix row; glibc 2.36 |
 | Fedora 43 | RPM | Container matrix row; GTK 3, PipeWire desktops use `pipewire-pulse`/`pipewire-alsa` |
 | Arch Linux | PKGBUILD | Container matrix row at the recorded image digest; package built with `makepkg` |
+
+On Ubuntu 24.04 the DEB must prefer `libasound2t64` over `libasound2`:
+`liboss4-salsa-asound2` also provides `libasound2`, and selecting it installs an
+OSS4 stub without `snd_pcm_get_chmap@ALSA_0.9`.
 
 The runtime requires glibc 2.35 or later, GTK 3, the ALSA and PulseAudio
 client libraries (mpv chooses the output), OpenSSL 3 and fontconfig. x86-64
