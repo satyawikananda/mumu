@@ -61,9 +61,11 @@ Watch (full window, video underneath MyGo's surface)
   picture and restores it in the frame that brings the chrome back. Buttons and
   the chevron keep their own cursor. There is no global `NSCursor.hide`, so
   leaving Watch or losing focus cannot leave an invisible pointer behind.
-- Activity is event-driven: a local `NSEvent` monitor reports real input, the
-  page stores the last activity time and `c.After` wakes it at the deadline. No
-  pointer polling and no frame per mouse move beyond MyGo's tracked pointer.
+- Activity is event-driven: Watch reads MyGo's tracked pointer position and
+  page input, and macOS adds a local `NSEvent` monitor for input outside the
+  page's hit tree. The page stores the last activity time and `c.After` wakes it
+  at the deadline. No pointer polling and no frame per mouse move beyond MyGo's
+  tracked pointer.
 
 ## Surface visibility
 

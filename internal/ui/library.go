@@ -14,7 +14,7 @@ type LibraryKind int
 const (
 	// LibraryPlaylistURL is a remote M3U playlist.
 	LibraryPlaylistURL LibraryKind = iota + 1
-	// LibraryPlaylistFile is an M3U playlist chosen from this Mac.
+	// LibraryPlaylistFile is an M3U playlist chosen from this computer.
 	LibraryPlaylistFile
 	// LibraryStream is a single live stream URL.
 	LibraryStream
@@ -364,7 +364,7 @@ func (l *Library) body(c *ui.Context, theme *ui.Theme) {
 		pageStatus(c, Status{
 			Kind:    StatusLoading,
 			Title:   "Loading library",
-			Message: "Reading favorites, recent channels and playlists on this Mac.",
+			Message: "Reading favorites, recent channels and playlists on this computer.",
 		})
 
 		return
@@ -948,7 +948,7 @@ func (l *Library) privateConsent(c *ui.Context, theme *ui.Theme) {
 	ui.Column(c).Gap(4).Padding(8, 10).Background(theme.Surface).Radius(6).
 		Border(1, theme.Border).Children(func() {
 		ui.Checkbox(c, &l.allowPrivate, "Allow private and LAN addresses for this source")
-		ui.Text(c, "Enable this only for a source you trust. "+ProductName+" keeps the choice on this Mac.").
+		ui.Text(c, "Enable this only for a source you trust. "+ProductName+" keeps the choice on this computer.").
 			FontSize(theme.Rem(0.85)).TextColor(theme.TextMuted)
 		if schemes := strings.Join(l.preview.Schemes, ", "); schemes != "" {
 			ui.Textf(c, "Stream schemes found · %s", schemes).
@@ -964,7 +964,7 @@ func (l *Library) confirm(c *ui.Context, _ *ui.Theme) {
 	}
 
 	message := fmt.Sprintf(
-		"Removing “%s” also removes its channels, favorites and recent entries from this Mac.",
+		"Removing “%s” also removes its channels, favorites and recent entries from this computer.",
 		l.confirmName,
 	)
 	switch ui.AlertDialog(c, &l.confirmOpen, "Remove “"+l.confirmName+"”?", message, "Cancel", "Remove") {

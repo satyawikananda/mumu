@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+
+	"mumu/internal/localpath"
 )
 
 const (
@@ -102,29 +104,7 @@ func FileURLPath(location *url.URL) string {
 }
 
 func fileURLPath(location *url.URL, goos string) string {
-	if location == nil {
-		return ""
-	}
-
-	host, path := location.Host, location.Path
-	if goos == "windows" {
-		toWindowsPath := func(value string) string {
-			return strings.ReplaceAll(value, "/", `\`)
-		}
-		if len(host) == 2 && host[1] == ':' {
-			return toWindowsPath(host + path)
-		}
-		if host != "" {
-			return `\\` + host + toWindowsPath(path)
-		}
-		if len(path) >= 3 && path[0] == '/' && path[2] == ':' {
-			path = path[1:]
-		}
-
-		return toWindowsPath(path)
-	}
-
-	return path
+	return localpath.FromFileURL(location, goos)
 }
 
 func canonicalPath(path string) (string, error) {

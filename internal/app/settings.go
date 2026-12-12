@@ -8,6 +8,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/egoist/mygo"
+
 	"mumu/internal/player"
 	"mumu/internal/ui"
 )
@@ -79,6 +81,10 @@ func (a *App) startSettings() {
 // the window opens, so the first frame uses the stored appearance and the
 // first Play cannot race the read.
 func (a *App) loadStartupPreferences() {
+	// The first frame and the native titlebar agree even when the stored
+	// preference cannot be read.
+	a.applyNativeTheme(a.settingsData.themeValue())
+
 	store, err := a.Store()
 	if err != nil || store == nil {
 		return
@@ -99,6 +105,7 @@ func (a *App) loadStartupPreferences() {
 	theme := themeFromSetting(settings[appearanceThemeSetting])
 	a.settingsData.setTheme(theme)
 	a.shell.SetThemeMode(theme)
+	a.applyNativeTheme(theme)
 
 	if _, stale := settings[legacyPlaybackSettingMuted]; stale {
 		if err := store.Settings().Delete(ctx, legacyPlaybackSettingMuted); err != nil {
@@ -141,6 +148,7 @@ func (a *App) setThemeMode(mode ui.ThemeMode) {
 	mode = validThemeMode(mode)
 	previous := a.settingsData.themeValue()
 	a.shell.SetThemeMode(mode)
+	a.applyNativeTheme(mode)
 	a.settingsData.setTheme(mode)
 	if mode == previous {
 		return
@@ -182,6 +190,7 @@ func (a *App) revertTheme(gen uint64, previous ui.ThemeMode, message string) {
 		if !a.appearance.current(gen) {
 			return
 		}
+		a.applyNativeTheme(previous)
 		a.shell.SetThemeMode(previous)
 		a.shell.Settings().SetThemeError(message)
 	})
@@ -236,6 +245,34 @@ func (a *App) revertStartMuted(gen uint64, previous bool, message string) {
 		a.shell.Settings().SetStartMuted(previous)
 		a.shell.Settings().SetPlaybackError(message)
 	})
+}
+
+// nativeThemeSource maps the app's appearance to the native chrome MyGo
+// draws outside the view: the titlebar and menus.
+func nativeThemeSource(mode ui.ThemeMode) mygo.ThemeSource {
+	switch validThemeMode(mode) {
+	case ui.ThemeLight:
+		return mygo.ThemeLight
+	case ui.ThemeSystem:
+		return mygo.ThemeSystem
+	default:
+		return mygo.ThemeDark
+	}
+}
+
+// applyMyGoTheme applies the appearance to MyGo's native chrome. It runs once
+// the app owns the event loop; before that, Theme.SetSource would wait on a
+// main thread that does not exist.
+func applyMyGoTheme(mode ui.ThemeMode) {
+	mygo.Theme.SetSource(nativeThemeSource(mode))
+}
+
+// applyNativeTheme keeps the native window chrome on the same appearance as
+// the page. Tests without an event loop leave nativeTheme nil.
+func (a *App) applyNativeTheme(mode ui.ThemeMode) {
+	if a.nativeTheme != nil {
+		a.nativeTheme(mode)
+	}
 }
 
 // themeFromSetting parses a stored appearance, falling back to Dark.

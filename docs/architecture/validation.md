@@ -239,6 +239,51 @@ Not run:
 - The default build still refuses Play; `mumu_swpresent` is QA-only until #56
   records the Ubuntu presentation evidence and the tag is promoted.
 
+## Native shell cross-platform (#59)
+
+The shell paths were audited against pinned MyGo 0.9.0 and covered with
+platform-parameterized tests. No Windows or Linux GUI session was available on
+this machine; the target checks remain pending.
+
+Automated on this Mac (macOS 27.0.1 / arm64, Go 1.27.3):
+
+- `go test ./...` and `CGO_ENABLED=0 go test ./...` passed. The changed
+  packages (`internal/localpath`, `internal/ui`, `internal/app`,
+  `internal/playlist`, `internal/storage` and `internal/catalog`) also passed
+  `go test -race`.
+- `go vet ./...`, `go tool mygo vet .`, `gofmt -l ./cmd ./internal ./tools
+  third_party/go-mpv`, `third_party/go-mpv` vet/tests and all six cross-build
+  targets passed.
+- `golangci-lint` was not installed on this machine; CI remains the lint gate.
+- `go test -c` compiled the UI, app, playlist, storage and localpath test
+  binaries for `windows/amd64` and `linux/amd64`. This is compile evidence, not
+  a run.
+
+Covered behavior:
+
+- `file://` conversion for Windows drive and UNC paths, including a path with
+  spaces, before `filepath.Abs`.
+- Platform shortcut labels: `⌘,`/`⏎` on macOS, `Ctrl,`/`Enter` elsewhere; the
+  binding still uses `ui.Cmd`.
+- Neutral local-copy and storage-permission wording.
+- Native theme source mapping and `light-dark(...)` window background.
+- PiP pointer tracking over its chrome, including the idle deadline reset.
+- PiP window shortcuts inside the shell's Themed wrapper, including P without a
+  focused control.
+- PiP geometry recentering when a saved display scale changes.
+
+Not run:
+
+- Fresh launch, country selection, search, import, favorites, history and
+  settings on Windows x64 or Ubuntu X11/Wayland.
+- Real keyboard focus, native file dialogs, light/dark/system titlebar,
+  100/125/150/200% DPI, monitor moves, fullscreen, minimize/restore, PiP
+  always-on-top and compositor behavior on those targets.
+- Native assistive technology on any platform.
+
+The per-platform status is in the [platform support matrix](../ux/platform-support.md).
+The manual checklist is in [Testing](../release/testing.md).
+
 ## Verified behavior
 
 - Native MyGo window with embedded libmpv video; no WebView and no external mpv
@@ -260,6 +305,8 @@ Not run:
 - No Windows or Linux software-rendering player window, overlay or compositor
   evidence yet; see ADR 0001. The `mumu_swpresent` production adapter is code
   evidence only.
+- No Windows/Linux shell GUI evidence for navigation, keyboard labels, dialogs,
+  DPI, appearance, PiP chrome or window controls; see #59.
 - No per-process GPU, energy or thermal attribution.
 - No frame-perfect presentation or zero-copy rendering claim.
 - No broad codec, provider, DRM or authenticated-source coverage.

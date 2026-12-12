@@ -3,6 +3,7 @@ package storage
 import (
 	"errors"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -62,6 +63,25 @@ func TestNewSourceLocalPath(t *testing.T) {
 	}
 	if first.ID != second.ID {
 		t.Fatalf("local path ID changed: %s vs %s", first.ID, second.ID)
+	}
+}
+
+func TestNewSourceLocalFileURL(t *testing.T) {
+	raw, want := "file:///tmp/list.m3u8", "/tmp/list.m3u8"
+	if runtime.GOOS == "windows" {
+		raw, want = "file:///C:/tmp/list.m3u8", `C:\tmp\list.m3u8`
+	}
+
+	source, err := NewSource(SourceLocalPlaylist, raw, "Local")
+	if err != nil {
+		t.Fatalf("NewSource: %v", err)
+	}
+	absolute, err := filepath.Abs(want)
+	if err != nil {
+		t.Fatalf("Abs: %v", err)
+	}
+	if source.Location != filepath.Clean(absolute) {
+		t.Fatalf("location %q, want %q", source.Location, filepath.Clean(absolute))
 	}
 }
 

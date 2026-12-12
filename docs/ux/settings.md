@@ -5,7 +5,8 @@ Native MyGo implementation notes. The visual contract is
 
 ## Layout
 
-Settings is a secondary destination, reached from the top-bar gear or `⌘,`.
+Settings is a secondary destination, reached from the top-bar gear or the
+platform shortcut: `⌘,` on macOS, `Ctrl,` on Windows and Linux.
 The page owns a screen-local rail, not a permanent shell sidebar.
 
 ```text
@@ -52,6 +53,9 @@ Dark.
 - A click applies immediately through `Shell.SetThemeMode`.
 - A failed write restores the previous appearance and shows an inline error.
 - System follows the desktop appearance through MyGo's theme context.
+- The native titlebar and menus follow the same source through
+  `mygo.Theme.SetSource`; the window background uses `light-dark(...)` until
+  the first frame paints.
 
 ### Start muted
 
@@ -79,8 +83,9 @@ rows:
 
 At wide panel widths Player sits in the left column and Browse stacks above
 Control Center on the right. Narrow panels stack all three. Labels and key text
-come from the same registry entries that handlers and hint bars use. Home,
-retry and the Settings command stay implemented but are not part of this panel.
+come from the same registry entries that handlers and hint bars use. Key labels
+follow the platform (`⌘,`/`⏎` on macOS, `Ctrl,`/`Enter` elsewhere). Home, retry
+and the Settings command stay implemented but are not part of this panel.
 Commands that are not `Available` are omitted.
 
 ## About
@@ -161,4 +166,6 @@ golangci-lint run ./cmd/... ./internal/...
 ```
 
 Native macOS checks still required for real font rendering, Light/System
-appearance, keyboard focus, clipboard and release-page opening.
+appearance, keyboard focus, clipboard and release-page opening. See the
+[platform support matrix](platform-support.md); Windows and Linux checks remain
+pending.

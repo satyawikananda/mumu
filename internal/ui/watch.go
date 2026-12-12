@@ -444,7 +444,11 @@ func (w *Watch) View(c *ui.Context, theme *ui.Theme) {
 	// and a move reveals the chrome at once.
 	if x, y, over := stage.PointerPosition(); over {
 		if !w.pointerKnown || x != w.pointerX || y != w.pointerY {
-			w.NotePointerMove(c.Now())
+			if w.NoteActivity(c.Now()) {
+				// The frame that reveals the chrome must also start its next
+				// idle deadline; trackIdle already ran for this build.
+				c.After(watchIdleDelay)
+			}
 		}
 		w.pointerX, w.pointerY, w.pointerKnown = x, y, true
 	} else {
@@ -1585,7 +1589,7 @@ func (w *Watch) drawerTile(c *ui.Context, _ *ui.Theme, metrics watchMetrics, cha
 func (w *Watch) drawerFooter(c *ui.Context, vt *ui.Theme) {
 	ui.Row(c).FillWidth().Gap(16).AlignItems(ui.Center).Children(func() {
 		drawerHint(c, vt, "↑ ↓", "select")
-		drawerHint(c, vt, "⏎", "watch")
+		drawerHint(c, vt, enterKeys[0], "watch")
 		drawerHint(c, vt, "Esc", "close")
 	})
 }

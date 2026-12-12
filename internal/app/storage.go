@@ -94,7 +94,7 @@ func storeMessage(err error) string {
 	case errors.Is(err, storage.ErrUnknownSchema):
 		return ui.ProductName + " does not recognize the local library format. The file was left untouched."
 	case errors.Is(err, storage.ErrPermission):
-		return ui.ProductName + " cannot read or write its local library. Check permissions for the Mumu application support folder."
+		return ui.ProductName + " cannot read or write its local library. Check permissions for the Mumu data folder."
 	default:
 		return ui.ProductName + " could not open its local library. Existing data was left untouched."
 	}

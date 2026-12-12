@@ -122,6 +122,44 @@ powershell -NoProfile -ExecutionPolicy Bypass -File packaging/windows/test-insta
 - Check Dark, Light and System appearance, Start muted and About metrics.
 - Run the manual update check. It opens a release page only when one exists.
 
+### Native shell on Windows/Linux (#59)
+
+The per-platform status is in
+[the platform support matrix](../ux/platform-support.md). Run on Windows 11 x64
+and on Ubuntu 24.04 with both `GDK_BACKEND=x11` and Wayland. Record the OS
+build, architecture, desktop session, display scaling, MyGo version and
+commands. A cross-build or automated tester run is not this evidence.
+
+1. Fresh launch opens Discover with no country and no audio. Choose a country,
+   search, and confirm no autoplay.
+2. Start a channel, then return to Home. Confirm Resume is explicit and launch
+   never starts playback.
+3. Use the keyboard only: Tab/Shift+Tab, arrows, Enter, Esc, `/`, `F`, `M`, `P`,
+   `C`, `Space`, and `Ctrl+,`. Confirm the focus ring is visible, pointer hover
+   is distinct, and text fields take typing without firing single-key commands.
+4. Import an M3U URL and a local file. Check the native file dialog opens above
+   the main window, is keyboard usable, and returns focus on cancel. Test a
+   path with spaces and non-ASCII characters; on Windows also test a drive path
+   and a UNC path.
+5. Play a channel and wait three seconds. Watch chrome and the pointer hide;
+   moving over the controls or the picture restores both. Pause, mute, drawer,
+   quality and Control Center keep chrome visible.
+6. Enter PiP and repeat the two-second idle check. Move over the chrome, click
+   the picture, and press Space/M. Hidden chrome must return; Close and Return
+   must remain reachable.
+7. Open Dark, Light and System. Confirm the page and native titlebar agree, with
+   no dark first-frame flash in Light. Restart and confirm the stored mode.
+8. Resize through 1024×640, 1280×720 and 1470×956; enter fullscreen and leave
+   it; minimize, restore and close. Repeat at 100%, 125%, 150% and 200% scaling
+   where available.
+9. Move the PiP window across displays with different scaling. Confirm it stays
+   16:9, inside the work area and at the remembered size. Record Wayland
+   placement/always-on-top limitations instead of calling them failures.
+10. Force a local library permission failure. The error must name the Mumu data
+    folder without exposing the full path, stream URL or credentials.
+11. Record screenshots and observations in the release notes; leave this
+    section unchecked until each target has a real run.
+
 ### Packaging and distribution
 
 - Install the built DMG into `/Applications`, launch it and play a permitted HLS

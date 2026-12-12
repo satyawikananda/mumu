@@ -267,6 +267,7 @@ internal/video/sw/    # Software frame pool/presenter for the spike and flagged 
 internal/catalog/     # Channel domain, identity, validation and provider boundary
 internal/netguard/    # Bounded HTTP client and untrusted-URL policy
 internal/playlist/    # M3U parsing, content detection and source loading
+internal/localpath/   # File URL to host path conversion for local imports
 internal/sources/     # Catalog-to-storage mapping, built-in catalog and import service
 internal/logos/       # Bounded logo fetch, decode, cache and dominant artwork tint
 internal/storage/     # Local repositories and migrations

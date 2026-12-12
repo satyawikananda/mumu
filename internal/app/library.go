@@ -597,10 +597,15 @@ func (a *App) removeLibrarySource(id string) {
 // publishes the chosen path back.
 func (a *App) pickLibraryFile() {
 	a.GoQuiet(func(context.Context) {
+		a.mu.Lock()
+		parent := a.mainWin
+		a.mu.Unlock()
+
 		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
+			Parent:      parent,
 			Title:       "Choose an M3U playlist",
 			ButtonLabel: "Choose",
-			Message:     "The playlist is read from this Mac. Nothing is uploaded.",
+			Message:     "The playlist is read from this computer. Nothing is uploaded.",
 			Filters: []mygo.FileFilter{{
 				Name:       "M3U playlists",
 				Extensions: []string{"m3u", "m3u8"},

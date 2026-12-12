@@ -7,9 +7,11 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	"mumu/internal/catalog"
+	"mumu/internal/localpath"
 	"mumu/internal/netguard"
 )
 
@@ -215,7 +217,7 @@ func localPath(location string) (string, bool) {
 			return "", true
 		}
 
-		return parsed.Path, true
+		return localpath.FromFileURL(parsed, runtime.GOOS), true
 	}
 	if !strings.Contains(location, "://") {
 		return location, true
