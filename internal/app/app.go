@@ -106,6 +106,10 @@ type App struct {
 	// quit requests application shutdown. Tests replace it to count calls
 	// without an event loop.
 	quit func()
+	// nativeTheme applies the appearance to MyGo's native chrome. It is set
+	// once Run owns the event loop; tests call the preference paths without
+	// one and leave it nil.
+	nativeTheme func(ui.ThemeMode)
 
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -145,6 +149,8 @@ func New() *App {
 
 // Run opens the main window and blocks until the app quits.
 func (a *App) Run() error {
+	a.nativeTheme = applyMyGoTheme
+
 	// Stop runs on the main thread before exit.
 	mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) { a.Stop() })
 	mygo.App.WhenReady(func() {

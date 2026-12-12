@@ -34,6 +34,12 @@ func TestThemeTokens(t *testing.T) {
 	}
 }
 
+func TestWindowBackgroundFollowsAppearance(t *testing.T) {
+	if got, want := WindowBackground(), "light-dark(#F7F7F8, #0A0A0C)"; got != want {
+		t.Fatalf("WindowBackground = %q, want %q", got, want)
+	}
+}
+
 func TestThemeForSystem(t *testing.T) {
 	if got := themeFor(ThemeSystem, true); !got.Dark {
 		t.Fatal("ThemeSystem with a dark desktop should be dark")

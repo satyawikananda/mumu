@@ -474,6 +474,10 @@ Every actionable view/control should specify: default, hover, keyboard focus, pr
 
 Do not bind global media keys or steal shortcuts from other applications without explicit user permission.
 
+Platform key labels follow the host: `⌘` and `⏎` on macOS, `Ctrl` and `Enter`
+on Windows/Linux. Shared labels must not hardcode a macOS glyph on another
+platform; the binding stays the platform's command modifier.
+
 ## 12. Window responsiveness
 
 The layout uses three reference sizes and a policy that reads both width and

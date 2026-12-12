@@ -503,6 +503,10 @@ type pipGeometry struct {
 	Y      int `json:"y"`
 	Width  int `json:"width"`
 	Height int `json:"height"`
+	// Scale is the display scale the frame was saved at. A window moved to a
+	// display with another scale is recentered instead of trusting the old
+	// DIP coordinates. Missing on geometry saved before this field existed.
+	Scale float64 `json:"scale,omitempty"`
 }
 
 // pipGeometryStore keeps one frame per display.
@@ -553,6 +557,12 @@ func (a *App) applySavedPiPGeometry(pip pipWindow) {
 		return
 	}
 
+	area := display.WorkArea
+	if area.Width <= 0 || area.Height <= 0 {
+		area = display.Bounds
+	}
+	geometry = fitSavedPiPGeometry(geometry, area, display.ScaleFactor)
+
 	a.publish(func() {
 		a.mu.Lock()
 		current := a.pipWindow == pip
@@ -562,6 +572,25 @@ func (a *App) applySavedPiPGeometry(pip pipWindow) {
 		}
 		a.clampAndSetPiPBounds(pip, geometry)
 	})
+}
+
+// fitSavedPiPGeometry recenters a frame saved at another display scale. The
+// old DIP coordinates belong to a different pixel mapping, so keeping them can
+// put the floating player off the work area. Legacy geometry without a scale
+// keeps its coordinates.
+func fitSavedPiPGeometry(geometry pipGeometry, area mygo.Rectangle, currentScale float64) pipGeometry {
+	if geometry.Scale > 0 && currentScale > 0 && geometry.Scale != currentScale &&
+		area.Width > 0 && area.Height > 0 {
+		width := min(max(geometry.Width, pipMinWidth), area.Width)
+		height := int(math.Round(float64(width) * 9 / 16))
+		height = min(max(height, pipMinHeight), area.Height)
+		geometry.Width, geometry.Height = width, height
+		geometry.X = area.X + (area.Width-width)/2
+		geometry.Y = area.Y + (area.Height-height)/2
+	}
+	geometry.Scale = currentScale
+
+	return geometry
 }
 
 // clampAndSetPiPBounds keeps a saved frame inside a connected display, even
@@ -631,6 +660,7 @@ func (a *App) savePiPGeometry(pip pipWindow) {
 		Y:      bounds.Y,
 		Width:  bounds.Width,
 		Height: bounds.Height,
+		Scale:  display.ScaleFactor,
 	}
 
 	a.mu.Lock()

@@ -113,6 +113,8 @@ Settings.
 
 - Single-key shortcuts wait while `Context.FocusTakesText()` is true.
 - `Space` is defined and advertised because live pause is implemented.
+- Labels follow the platform: `⌘,` and `⏎` on macOS, `Ctrl,` and `Enter` on
+  Windows and Linux. Bindings stay platform-neutral through `ui.Cmd`.
 - No global media keys and no app-wide quit shortcut.
 
 ## Escape order
@@ -128,6 +130,9 @@ Settings.
 
 - Source of truth: `internal/ui/tokens.go`.
 - Dark is the default. Settings offers Dark, Light and System.
+- The selected mode also reaches `mygo.Theme.SetSource`, so the native titlebar
+  and menus agree with the page. `WindowBackground` uses `light-dark(...)` to
+  avoid a dark flash in the light appearance.
 - `themeForContext` follows desktop text scale and contrast, then restores the
   Mumu TV brand accent and focus ring.
 - Display: Lexend. Body and controls: Inter Tight. Both OFL families are
@@ -144,4 +149,6 @@ Settings.
 - Still required on macOS: overlay above actual libmpv video, Reduce Motion,
   Light/System, focus ring visibility with keyboard, outside click, and the
   three reference sizes.
+- Windows x64 and Linux X11/Wayland shell checks remain pending. See the
+  [platform support matrix](platform-support.md).
 - Reference screenshots stay out of git.

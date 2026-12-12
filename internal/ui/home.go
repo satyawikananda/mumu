@@ -242,7 +242,7 @@ func (h *Home) View(c *ui.Context, theme *ui.Theme) {
 					pageStatus(c, Status{
 						Kind:    StatusLoading,
 						Title:   "Loading Home",
-						Message: "Reading favorites and recently watched channels on this Mac.",
+						Message: "Reading favorites and recently watched channels on this computer.",
 					})
 				case HomeFailed:
 					message := strings.TrimSpace(h.state.Message)

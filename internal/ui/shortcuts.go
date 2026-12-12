@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"runtime"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -83,6 +84,30 @@ type ShortcutGroup struct {
 	Context   ShortcutContext
 	Title     string
 	Shortcuts []Shortcut
+}
+
+// settingsKeys and enterKeys follow the platform's keyboard labels. The
+// bindings stay platform-neutral: ui.Cmd is Command on macOS and Control
+// elsewhere.
+var (
+	settingsKeys = platformSettingsKeys(runtime.GOOS)
+	enterKeys    = platformEnterKeys(runtime.GOOS)
+)
+
+func platformSettingsKeys(goos string) []string {
+	if goos == "darwin" {
+		return []string{"⌘,"}
+	}
+
+	return []string{"Ctrl,"}
+}
+
+func platformEnterKeys(goos string) []string {
+	if goos == "darwin" {
+		return []string{"⏎"}
+	}
+
+	return []string{"Enter"}
 }
 
 var shortcutRegistry = []Shortcut{
@@ -184,7 +209,7 @@ var shortcutRegistry = []Shortcut{
 	},
 	{
 		ID: ShortcutOpen, Context: ShortcutBrowse,
-		Bindings: []ShortcutBinding{{Key: ui.KeyEnter}}, Keys: []string{"⏎"},
+		Bindings: []ShortcutBinding{{Key: ui.KeyEnter}}, Keys: enterKeys,
 		Label: "Open", Available: true,
 		HintLabel: func(s *Shell) string {
 			if s.IsDiscover() {
@@ -222,7 +247,7 @@ var shortcutRegistry = []Shortcut{
 	},
 	{
 		ID: ShortcutOpen, Context: ShortcutHome,
-		Bindings: []ShortcutBinding{{Key: ui.KeyEnter}}, Keys: []string{"⏎"},
+		Bindings: []ShortcutBinding{{Key: ui.KeyEnter}}, Keys: enterKeys,
 		Label: "Resume", Available: true,
 		HintLabel: func(s *Shell) string {
 			if s.home.OnCardFocus() {
@@ -268,7 +293,7 @@ var shortcutRegistry = []Shortcut{
 	},
 	{
 		ID: ShortcutOpen, Context: ShortcutControlCenter,
-		Bindings: []ShortcutBinding{{Key: ui.KeyEnter}}, Keys: []string{"⏎"},
+		Bindings: []ShortcutBinding{{Key: ui.KeyEnter}}, Keys: enterKeys,
 		Label: "Open", Available: true,
 	},
 	{
@@ -278,19 +303,19 @@ var shortcutRegistry = []Shortcut{
 	},
 	{
 		ID: ShortcutSettings, Context: ShortcutPlayer,
-		Bindings: []ShortcutBinding{{Mods: ui.Cmd, Key: ui.KeyComma}}, Keys: []string{"⌘,"},
+		Bindings: []ShortcutBinding{{Mods: ui.Cmd, Key: ui.KeyComma}}, Keys: settingsKeys,
 		Label: "Settings", Available: true,
 		Run: func(s *Shell, _ ui.Key) { s.ShowSettings() },
 	},
 	{
 		ID: ShortcutSettings, Context: ShortcutBrowse,
-		Bindings: []ShortcutBinding{{Mods: ui.Cmd, Key: ui.KeyComma}}, Keys: []string{"⌘,"},
+		Bindings: []ShortcutBinding{{Mods: ui.Cmd, Key: ui.KeyComma}}, Keys: settingsKeys,
 		Label: "Settings", Available: true,
 		Run: func(s *Shell, _ ui.Key) { s.ShowSettings() },
 	},
 	{
 		ID: ShortcutSettings, Context: ShortcutHome,
-		Bindings: []ShortcutBinding{{Mods: ui.Cmd, Key: ui.KeyComma}}, Keys: []string{"⌘,"},
+		Bindings: []ShortcutBinding{{Mods: ui.Cmd, Key: ui.KeyComma}}, Keys: settingsKeys,
 		Label: "Settings", Available: true,
 		Run: func(s *Shell, _ ui.Key) { s.ShowSettings() },
 	},

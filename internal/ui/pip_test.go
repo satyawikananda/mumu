@@ -138,6 +138,31 @@ func TestPiPPointerMoveReveals(t *testing.T) {
 	}
 }
 
+// Pointer movement over the chrome resets the idle deadline on every platform,
+// not only where AppKit supplies a native monitor.
+func TestPiPPointerMoveOverChromeResetsDeadline(t *testing.T) {
+	p := NewPiP()
+	p.SetState(PiPState{Channel: "TVRI Nasional", Live: true})
+	tt := pipPage(p, 640, 360)
+
+	tt.Advance(time.Second)
+	if !p.ChromeVisible() {
+		t.Fatal("chrome hid before the idle delay")
+	}
+
+	tt.Move(320, 10)
+	tt.Frame()
+	tt.Advance(1500 * time.Millisecond)
+	if !p.ChromeVisible() {
+		t.Fatal("pointer movement over the chrome did not reset the idle deadline")
+	}
+
+	tt.Advance(600 * time.Millisecond)
+	if p.ChromeVisible() {
+		t.Fatal("chrome stayed past the reset deadline")
+	}
+}
+
 // Paused, muted and terminal states keep the chrome up.
 func TestPiPPinned(t *testing.T) {
 	tests := []struct {
@@ -218,6 +243,27 @@ func TestPiPTerminalRetry(t *testing.T) {
 	}
 	if retried != 1 {
 		t.Fatalf("retry clicked %d times, want 1", retried)
+	}
+}
+
+// The real window builds PiP inside the shell's Themed wrapper. Its keys are
+// window commands there too, so P returns without a focused control.
+func TestPiPShortcutsInThemedWrapper(t *testing.T) {
+	p := NewPiP()
+	p.SetState(PiPState{Channel: "TVRI", Live: true})
+	returned := 0
+	p.OnReturn = func() { returned++ }
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		theme := c.Theme()
+		ui.Themed(c, theme).Fill().Background(ui.Transparent).Children(func() {
+			p.View(c, theme)
+		})
+	}, 640, 360)
+
+	tt.Key(0, ui.KeyP)
+	if returned != 1 {
+		t.Fatalf("P returned %d times in the shell wrapper, want 1", returned)
 	}
 }
 

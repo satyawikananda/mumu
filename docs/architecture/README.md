@@ -1,8 +1,9 @@
 # Architecture
 
-Mumu TV is a native macOS desktop TV player. MyGo renders every screen, libmpv
-plays the stream, and all user data stays on the device. The application has no
-WebView, no hosted backend and no account system.
+Mumu TV is a native desktop TV player, with macOS as its supported release and
+Windows/Linux x64 candidates. MyGo renders every screen, libmpv plays the
+stream, and all user data stays on the device. The application has no WebView,
+no hosted backend and no account system.
 
 This document describes the system boundaries and the runtime shape. Component
 details live in the linked documents.
@@ -13,7 +14,7 @@ details live in the linked documents.
 - One viewing session. Watch and Picture-in-Picture are two presentations of the
   same retained video surface and the same player.
 - Local first. Playlists, favorites, recent history and preferences live in
-  SQLite on the Mac.
+  SQLite on the device.
 - No autoplay. Launch never starts audio or network playback.
 - Evidence over assumption. A stream is not proven online, licensed or
   playable by its URL.
@@ -32,6 +33,7 @@ internal/catalog/         channel domain, identity, filters and provider boundar
 internal/catalog/iptvorg/ community catalog and blocklists
 internal/netguard/        bounded HTTP client and untrusted URL policy
 internal/playlist/        M3U parsing, content detection and source loading
+internal/localpath/       file URL to host path conversion for local imports
 internal/sources/         catalog-to-storage mapping, built-in catalog and imports
 internal/logos/           bounded logo fetch, decode and cache
 internal/storage/         SQLite repositories and migrations
@@ -148,4 +150,5 @@ and must not grow without a bound. Credentials are not stored; only sanitized
 - [Video surface](video-surface.md)
 - [Watch](watch.md)
 - [UX](../ux/shell.md)
+- [Platform support](../ux/platform-support.md)
 - [Release](../release/macos.md)

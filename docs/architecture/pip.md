@@ -65,7 +65,7 @@ window or a silent stream reload.
 | Return when the window cannot be recreated | Stay in PiP, keep playing, log the reason; no half transition and no playback error |
 | Return when the attach fails | Transfer rolls back to PiP; PiP stays visible and the session keeps playing |
 | App quit (Cmd+Q) with PiP open | `Stop` releases the PiP close listener, then the quit sequence closes the floating window normally; the quit is not cancelled |
-| Move/resize | Frameless 16:9 window, remembered per display and clamped into the work area |
+| Move/resize | Frameless 16:9 window, remembered per display and clamped into the work area; a changed display scale recenters it |
 | App quit | Close the surface, then the engine; close the PiP window |
 
 ## Borderless chrome
@@ -76,9 +76,13 @@ window or a silent stream reload.
   scales its icons/chrome and uses a 14 pt frameless corner; below 360 points
   the chrome collapses to close only. The current MyGo window option fixes the
   corner radius at creation, so the 14/12/10 design scale is approximated by
-  the 14 pt corner at every size.
+  the 14 pt corner at every size. Linux compositors may ignore the corner
+  radius; the content stays transparent and 16:9.
 - Pointer movement shows chrome; **2 seconds** without activity hides it while
   the session plays. Paused, muted or signal-lost states keep it visible.
+  Watch and PiP read MyGo pointer positions themselves, so a click, scroll or
+  key still restores hidden chrome where the AppKit activity monitor is not
+  available.
 - Top row: LIVE/PAUSED pill, channel, quality, close. Bottom row: play/pause,
   mute, return. Scrims keep the labels legible over bright frames.
 - The top bar and empty video area drag the window; buttons keep their clicks.
@@ -143,6 +147,18 @@ The floating window is a native MyGo `Panel` with `AlwaysOnTop`, no parent
 window, and native resize/move behavior. It is not a WebView or an external mpv
 window.
 
+### Platform window notes
+
+- Windows keeps the remembered frame per display and stores the display scale
+  with it. A frame restored on another scale is recentered instead of trusting
+  the old DIP coordinates.
+- Wayland compositors may ignore the position the app sets and decide stacking
+  themselves. A MyGo `Panel` uses the layer shell only where the compositor
+  supports it and `libgtk-layer-shell.so.0` is installed; elsewhere it is a
+  normal window. Always-on-top is therefore a best effort, not a guarantee.
+- Linux has no window corner radius from MyGo; the frameless content still
+  paints its own 16:9 transparent surface.
+
 The app keeps the floating window as a **second redraw target**. `publish` runs
 the state callback once through the main window and then invalidates the PiP
 window: a destroyed main window still runs the callback on the main thread, but
@@ -156,7 +172,9 @@ invalidates a destroyed window.
 - Chrome appears on pointer movement and recedes after two idle seconds while
   playing; paused, muted and signal-lost states keep it visible.
 - Top row: channel, LIVE/PAUSED, quality and Close. Bottom row: play/pause, mute
-  and Return. Esc stops and closes; P returns to the main window.
+  and Return. Esc stops and closes; P returns to the main window. These are
+  window commands, so P works even when no control in the floating window has
+  the focus.
 - The main Watch window shows `Playing in Picture-in-Picture` and offers Return;
   it never renders a second preview.
 - The PiP button on Watch is enabled while a channel is loading, playing,
@@ -186,6 +204,10 @@ Automated:
   the new stop-with-main-window contract.
 - `TestPiPMuteIsTemporary`, `TestPiPCloseClearsTemporaryMute` and the PiP UI
   tests cover the local mute override, restoration and chrome states.
+- `TestPiPPointerMoveOverChromeResetsDeadline` covers the portable activity
+  fallback; `TestFitSavedPiPGeometryScale` covers mixed-DPI restoration.
+- `TestPiPShortcutsInThemedWrapper` covers window-level P/Return inside the
+  shell wrapper, with no focused control.
 - `go test -race ./...`, `go vet ./...` and `go tool mygo vet .` pass locally;
   golangci-lint runs in CI; linux/amd64 and darwin/amd64 cross-builds stay green.
   Windows/Linux engine builds are headless by default; the `mumu_swpresent`

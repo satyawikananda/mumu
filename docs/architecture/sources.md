@@ -11,6 +11,7 @@ internal/catalog    domain types, identity, validation, headers, filters
 internal/catalog/iptvorg  per-country community catalog and blocklist
 internal/netguard   URL policy and bounded HTTP client
 internal/playlist   parser, content detection, loader, stream inspection
+internal/localpath  file URL to host path conversion
 internal/sources    catalog-to-storage mapping, built-in catalog, import service
 internal/logos      bounded logo fetch, decode and cache
 internal/storage    SQLite rows, migrations, atomic refresh
@@ -91,7 +92,9 @@ The parser accepts:
 - `#EXTVLCOPT:http-referrer=...` and `#EXTVLCOPT:http-user-agent=...`;
 - `#PLAYLIST:` as the source display name;
 - UTF-8 with or without BOM, CRLF, and Windows-1252 fallback;
-- local paths and `file://` paths **only** for a local playlist.
+- local paths and `file://` paths **only** for a local playlist. A `file://`
+  URL is converted to a host path first: Windows drive URLs become `C:\...`
+  and UNC URLs become `\\server\share\...` before canonicalization.
 
 Limits and failure behavior:
 
