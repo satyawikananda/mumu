@@ -1,9 +1,15 @@
 export const repository = 'https://github.com/satyawikananda/mumu'
-export const VERSION = 'v0.1.0'
+export const VERSION = 'v0.2.0'
 
-// Fill these only after the public DMG and the approved recording are available.
-export const release: { macDownloadUrl: string, version: string } = {
-  macDownloadUrl: `${repository}/releases/tag/${VERSION}`,
+// Stable release page for the current macOS DMG and Windows amd64 assets.
+// Update VERSION alongside each published release.
+export const release: {
+  macDownloadUrl: string
+  windowsDownloadUrl: string
+  version: string
+} = {
+  macDownloadUrl: `${repository}/releases/latest`,
+  windowsDownloadUrl: `${repository}/releases/latest`,
   version: VERSION,
 }
 export const demoVideo: { src: string } = { src: '' }
@@ -14,7 +20,7 @@ export function isDownloadReady(url: string): boolean {
     return (
       parsed.protocol === 'https:'
       && parsed.hostname === 'github.com'
-      && parsed.pathname.startsWith('/satyawikananda/mumu/releases/tag/')
+      && parsed.pathname.startsWith('/satyawikananda/mumu/releases/')
     )
   }
   catch {
