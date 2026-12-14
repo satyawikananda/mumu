@@ -201,11 +201,25 @@ jobs:
             -Version "${{ steps.version.outputs.version }}" `
             -PreviousInstaller "build-prev/windows-amd64/mumu-setup-0.0.9-amd64.exe"
 
-      - name: PowerShell one-line installer
+      - name: Record the NSIS version
+        shell: pwsh
+        run: makensis -VERSION
+
+      - name: PowerShell 5.1 one-line installer
         shell: pwsh
         run: |
           powershell -NoProfile -ExecutionPolicy Bypass -File packaging/windows/test-install-script.ps1 `
-            -Stage "build/windows-amd64"
+            -Stage "build/windows-amd64" `
+            -Shell powershell `
+            -Evidence "build/windows-amd64/install-script-evidence.json"
+
+      - name: PowerShell 7 one-line installer
+        shell: pwsh
+        run: |
+          pwsh -NoProfile -ExecutionPolicy Bypass -File packaging/windows/test-install-script.ps1 `
+            -Stage "build/windows-amd64" `
+            -Shell pwsh `
+            -Evidence "build/windows-amd64/install-script-evidence-pwsh7.json"
 
       - uses: actions/upload-artifact@v6
         with:
@@ -218,7 +232,7 @@ jobs:
             build/windows-amd64/install.ps1
             build/windows-amd64/windows-artifact.json
             build/windows-amd64/install-evidence.json
-            build/windows-amd64/install-script-evidence.json
+            build/windows-amd64/install-script-evidence*.json
           if-no-files-found: error
 
       - uses: actions/upload-artifact@v6
@@ -228,5 +242,5 @@ jobs:
           path: |
             build/windows-amd64/windows-artifact.json
             build/windows-amd64/install-evidence.json
-            build/windows-amd64/install-script-evidence.json
+            build/windows-amd64/install-script-evidence*.json
           if-no-files-found: warn

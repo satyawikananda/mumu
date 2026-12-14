@@ -136,6 +136,11 @@ try {
     Assert-Check $report "storage" "ok"
     Assert-Check $report "runtime" "ok"
     Assert-Check $report "runtime-manifest" "ok"
+    $presentation = @($report.checks | Where-Object { $_.name -eq "presentation" })
+    if ($presentation.Count -ne 1 -or $presentation[0].status -ne "ok" -or
+        $presentation[0].detail -ne "software") {
+        Fail "installed build does not report software presentation"
+    }
     Wait-Path $database $true
     $databaseBefore = Get-Sha256 $database
     $result.checks["diagnostics_installed"] = "ok"

@@ -259,6 +259,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File packaging/windows/test-insta
 diagnostics, database creation and preservation, reinstall, optional
 installer-over-installer upgrade, missing runtime and missing SQLite errors,
 uninstall with data preservation, and the portable layout.
+`test-install-script.ps1` serves a mixed-platform `SHA256SUMS` and runs the
+downloaded one-liner under Windows PowerShell 5.1 and PowerShell 7; both must
+select the Windows amd64 installer and verify its SHA-256.
 
 Manual clean-machine QA is still required for a release claim:
 
