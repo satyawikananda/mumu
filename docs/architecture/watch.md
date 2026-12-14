@@ -102,11 +102,11 @@ presentation. It does not start audio, show a playing state, enter PiP or record
 the channel as watched. Retry cannot turn headless support into a player
 window; the message is a product limitation, not a missing runtime.
 
-A `mumu_swpresent` build adds the experimental software bitmap path: Watch draws
-the one bitmap with `Fit(Contain)` under its chrome and PiP reuses it. That path
-has not been run on a Windows or Linux desktop, so the default behavior and the
-refusal message stay in place. The table below describes the macOS native
-presentation path.
+Windows/amd64 defaults to the software bitmap path: Watch draws the one bitmap
+with `Fit(Contain)` under its chrome and PiP reuses it. Linux/amd64 keeps the
+same path behind `mumu_swpresent`. The path has not been run on a Windows or
+Linux desktop yet, so this is code behavior rather than target evidence. The
+table below describes the macOS native presentation path.
 
 ## State mapping
 

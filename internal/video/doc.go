@@ -6,7 +6,8 @@
 // UI dispatches intents instead of touching a surface.
 //
 // Available reports the path compiled for the target. darwin/arm64 carries the
-// tested retained NSOpenGLView bridge. Windows/amd64 and linux/amd64 can carry
-// an experimental software-bitmap path behind the mumu_swpresent build tag;
-// every other target reports ModeUnsupported so cross-builds stay honest.
+// tested retained NSOpenGLView bridge. windows/amd64 presents through the
+// software bitmap path by default, and linux/amd64 can carry the same path
+// behind the mumu_swpresent build tag. Every other target reports
+// ModeUnsupported so cross-builds stay honest.
 package video

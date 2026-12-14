@@ -209,10 +209,9 @@ Automated:
 - `TestPiPShortcutsInThemedWrapper` covers window-level P/Return inside the
   shell wrapper, with no focused control.
 - `go test -race ./...`, `go vet ./...` and `go tool mygo vet .` pass locally;
-  golangci-lint runs in CI; linux/amd64 and darwin/amd64 cross-builds stay green.
-  Windows/Linux engine builds are headless by default; the `mumu_swpresent`
-  software path has unit coverage but cannot exercise PiP without a target GUI
-  run.
+  golangci-lint runs in CI; cross-builds stay green. Windows/amd64 defaults to
+  the software path and Linux/amd64 keeps it behind `mumu_swpresent`; the path
+  has unit coverage but cannot exercise PiP without a target GUI run.
 
 Native macOS smoke test with the current build:
 

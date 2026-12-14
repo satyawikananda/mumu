@@ -3,9 +3,9 @@
 The presentation port lives in `internal/player`; its implementations live in
 `internal/video`. Watch and PiP screens live in `internal/ui`, and `internal/app`
 chooses and owns the one implementation. macOS uses a retained `NSOpenGLView`
-under the MyGo surface. Windows/Linux can use a software bitmap behind the
-`mumu_swpresent` build tag. macOS OpenGL is deprecated, so the native adapter
-stays isolated and replaceable.
+under the MyGo surface. Windows/amd64 uses a software bitmap by default and
+Linux/amd64 keeps it behind the `mumu_swpresent` build tag. macOS OpenGL is
+deprecated, so the native adapter stays isolated and replaceable.
 
 ## Ownership
 
@@ -124,9 +124,9 @@ want a stale frame behind them. Buffering, paused and playing stay attached.
 - `Close` stops the presenter and releases outstanding frames before the player
   engine closes.
 
-This path is compiled only for `windows/amd64` and `linux/amd64` builds carrying
-`mumu_swpresent`. Default builds report `ModeUnsupported`. It has no target GUI
-evidence yet; see [ADR 0001](adr/0001-software-rendering.md).
+This path is compiled for `windows/amd64` by default and for `linux/amd64` with
+`mumu_swpresent`. Default Linux builds report `ModeUnsupported`. It has no
+target GUI evidence yet; see [ADR 0001](adr/0001-software-rendering.md).
 
 ## Lifetime
 
@@ -243,7 +243,8 @@ The surface does not create a second player, implement PiP window policy or
 claim sustained frame delivery. `Fit` is a helper only; mpv keeps its own aspect
 handling inside the returned frame.
 
-The software bitmap path is experimental and flag-gated. It lives in
-`internal/video/software.go`, `internal/video/sw` and `cmd/swspike`; its platform
-decision is [ADR 0001](adr/0001-software-rendering.md). The spike command remains
-the measurement harness, not a release path.
+The software bitmap path is the default on windows/amd64 and flag-gated with
+`mumu_swpresent` on linux/amd64. It lives in `internal/video/software.go`,
+`internal/video/sw` and `cmd/swspike`; its platform decision is
+[ADR 0001](adr/0001-software-rendering.md). The spike command remains the
+measurement harness, not a release path.

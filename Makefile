@@ -4,7 +4,7 @@ APP ?= build/darwin-arm64/Mumu.app
 DMG ?= build/darwin-arm64/mumu-$(VERSION)-arm64.dmg
 
 .PHONY: dev build test vet fmt fmt-check lint ci runtime prepare-runtime \
-	package verify-app clean-runtime qa-sample windows-runtime package-windows package-windows-sw \
+	package verify-app clean-runtime qa-sample windows-runtime package-windows \
 	linux-runtime prepare-linux-runtime package-linux package-linux-sw
 
 dev:
@@ -62,10 +62,6 @@ windows-runtime:
 
 package-windows:
 	VERSION=$(VERSION) bash packaging/windows/package.sh
-
-package-windows-sw:
-	VERSION=$(VERSION) MUMU_WINDOWS_TAGS=mumu_swpresent MUMU_WINDOWS_OUT=build/swpresent \
-		bash packaging/windows/package.sh
 
 linux-runtime:
 	bash packaging/linux/build-lgpl-runtime.sh

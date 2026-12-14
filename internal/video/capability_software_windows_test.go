@@ -1,10 +1,10 @@
-//go:build (windows || linux) && amd64 && mumu_swpresent
+//go:build windows && amd64
 
 package video
 
 import "testing"
 
-func TestAvailableSoftware(t *testing.T) {
+func TestAvailableSoftwareWindowsDefault(t *testing.T) {
 	if got := Available(); got != ModeSoftware {
 		t.Fatalf("Available() = %s, want software", got)
 	}

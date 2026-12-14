@@ -40,8 +40,8 @@ internal/storage/         SQLite repositories and migrations
 ```
 
 The software-rendering spike is isolated in `cmd/swspike`. `internal/video/sw`
-also backs the experimental `mumu_swpresent` software bitmap path; default
-builds keep the macOS native surface and the Windows/Linux unsupported message.
+also backs the production software bitmap path: the default on windows/amd64 and
+flagged with `mumu_swpresent` on linux/amd64. macOS keeps the native surface.
 See [ADR 0001](adr/0001-software-rendering.md).
 
 Dependencies point inward: UI dispatches intents, the app coordinates work,
@@ -132,11 +132,11 @@ and must not grow without a bound. Credentials are not stored; only sanitized
 - The app does not claim direct Metal interop, zero-copy rendering, hardware
   decoding, frame-perfect presentation or support for every codec or provider.
 - Windows and Linux adapters may compile, and their x64 packages are candidates,
-  but they are not supported releases. Default engine builds are headless: there
-  is no video presentation, so the app refuses Play instead of playing audio or
-  claiming a picture. The experimental `mumu_swpresent` software bitmap path is
-  not target-validated. Headless capability and a green packaging pipeline do
-  not imply a supported desktop player.
+  but they are not supported releases. Windows amd64 defaults to the software
+  bitmap path; Linux stays behind `mumu_swpresent`. The app must not play audio
+  or claim a picture without presentation. The Windows software path still needs
+  native GUI and performance evidence, and a green packaging pipeline does not
+  imply a supported desktop player.
 
 ## Related documents
 
