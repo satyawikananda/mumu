@@ -118,15 +118,23 @@ code.
 
 ## Release assets
 
-A tag `v*` runs `.github/workflows/release.yml` on `macos-15` (arm64, free for
-public repositories). It builds the runtime, packages the app, verifies it, and
-uploads a draft release:
+A tag `v*` runs `.github/workflows/release.yml`. It checks the tag and creates
+the draft first, builds macOS arm64 on `macos-latest` and Windows amd64 through
+the reusable `windows.yml`, then uploads once from a single publish job. A
+published release is never overwritten; a rerun only accepts a draft.
+
+Assets:
 
 - `mumu-<version>-arm64.dmg`
 - `mumu-libmpv-<version>-arm64.tar.gz`
 - `mumu-libmpv-<version>-arm64-src.tar.gz` (pinned upstream sources, build script and flags)
-- `SHA256SUMS`
-- `latest.json`
+- `mumu-setup-<version>-amd64.exe`
+- `mumu-<version>-windows-amd64-portable.zip`
+- `mumu-libmpv-<version>-windows-amd64.tar.gz`
+- `mumu-libmpv-<version>-windows-amd64-src.tar.gz`
+- `install.ps1`
+- `SHA256SUMS` (both platforms, one file)
+- `latest.json` (macOS landing-page metadata)
 - `THIRD_PARTY_NOTICES.md`
 
 `latest.json` is for the landing page:

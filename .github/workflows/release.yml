@@ -1,14 +1,17 @@
 name: Release
 
-# A tag such as v0.1.0 or v0.1.0-alpha.1 builds the arm64 app and its LGPL
-# runtime, verifies the bundle, and uploads a draft release. The app is ad hoc
-# signed: no Developer ID and no notarization. See docs/release/macos.md.
+# A tag such as v0.2.0 or v0.2.0-rc.1 builds the macOS arm64 and Windows amd64
+# apps from one revision, verifies both packages, and stages one draft release.
+# The apps are unsigned: no Developer ID, no notarization and no Authenticode.
+# See docs/release/macos.md and docs/release/windows.md.
 #
-# The workflow follows the MyGo GitHub Actions guide for a native UI project:
-# the tag is checked and the draft exists before anything is built, so a wrong
-# tag fails in seconds and the upload always has a target. There is no
-# workflow_dispatch: a release comes from a tag, and -upload would need the
-# updater configuration this project does not have.
+# The tag and the draft are checked before anything is built, so a wrong tag
+# fails in seconds. Build jobs only upload workflow artifacts; one publish job
+# assembles the final assets, writes one SHA256SUMS and uploads once. That
+# avoids two jobs racing on the same release asset name.
+#
+# There is no workflow_dispatch: a release comes from a tag. A published
+# release is never overwritten; a rerun only accepts a draft.
 
 on:
   push:
@@ -17,22 +20,27 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
-  release:
-    runs-on: macos-15
+  prepare:
+    name: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v7
-
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: go.mod
-          cache: true
 
       - name: Check the version
         id: version
         run: |
           version="$(jq -r .version mygo.json)"
-          # A prerelease tag carries a suffix: v0.1.0-alpha.1, v0.1.0-rc.1.
+          # A prerelease tag carries a suffix: v0.2.0-alpha.1, v0.2.0-rc.1.
           # mygo.json stays the bundle version, which macOS requires to be
           # period-separated integers.
           case "$GITHUB_REF_NAME" in
@@ -44,27 +52,47 @@ jobs:
           esac
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
-      - name: Create the draft release
+      - name: Create or verify the draft release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            draft="$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)"
+            if [ "$draft" != "true" ]; then
+              echo "::error::release $GITHUB_REF_NAME is published; refusing to overwrite it"
+              exit 1
+            fi
             echo "draft release $GITHUB_REF_NAME already exists"
             exit 0
           fi
-          # A suffix marks a prerelease: v0.1.0-alpha.1, v0.1.0-rc.1.
+          # A suffix marks a prerelease: v0.2.0-alpha.1, v0.2.0-rc.1.
           flags=(--draft --verify-tag --generate-notes --title "mumu $GITHUB_REF_NAME")
           if [ "${GITHUB_REF_NAME#*-}" != "$GITHUB_REF_NAME" ]; then
             flags+=(--prerelease)
           fi
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" "${flags[@]}"
 
+  macos:
+    name: macOS arm64
+    needs: prepare
+    runs-on: macos-latest
+    timeout-minutes: 180
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
       - name: Check the runner architecture
         run: |
           arch="$(uname -m)"
           if [ "$arch" != "arm64" ]; then
-            echo "::error::this workflow needs an arm64 runner, got $arch"
+            echo "::error::this job needs an arm64 runner, got $arch"
             exit 1
           fi
 
@@ -83,30 +111,109 @@ jobs:
       - name: Package and verify
         run: make package
 
-      - name: Collect the release assets
+      - name: Collect the macOS assets
         env:
-          VERSION: ${{ steps.version.outputs.version }}
+          VERSION: ${{ needs.prepare.outputs.version }}
         run: |
           set -euo pipefail
-          app="build/darwin-arm64/Mumu.app"
-          dmg="build/darwin-arm64/mumu-${VERSION}-arm64.dmg"
-          stage="build/release"
+          stage="release/macos"
           mkdir -p "$stage"
-
-          cp "$dmg" "$stage/"
-          cp THIRD_PARTY_NOTICES.md "$stage/"
-
+          cp "build/darwin-arm64/mumu-${VERSION}-arm64.dmg" "$stage/"
           tar -czf "$stage/mumu-libmpv-${VERSION}-arm64.tar.gz" \
             -C build/runtime/lib .
-
           ./packaging/macos/collect-sources.sh "$VERSION" "$stage"
+          cp THIRD_PARTY_NOTICES.md "$stage/"
+          ls -lh "$stage"
 
+      - uses: actions/upload-artifact@v6
+        with:
+          name: release-macos
+          path: release/macos/*
+          if-no-files-found: error
+
+  windows:
+    name: Windows amd64
+    needs: prepare
+    permissions:
+      contents: read
+    uses: ./.github/workflows/windows.yml
+
+  publish:
+    name: publish draft
+    needs: [prepare, macos, windows]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v6
+        with:
+          name: release-macos
+          path: release/mac
+      - uses: actions/download-artifact@v6
+        with:
+          name: windows-default
+          path: release/win
+
+      - name: Assemble the release assets
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          set -euo pipefail
+          stage="release/assets"
+          mkdir -p "$stage"
+
+          need() {
+            test -f "$1" || { echo "::error::missing release asset $1"; exit 1; }
+          }
+
+          mac="release/mac"
+          win="release/win"
+
+          need "$mac/mumu-${VERSION}-arm64.dmg"
+          need "$mac/mumu-libmpv-${VERSION}-arm64.tar.gz"
+          need "$mac/mumu-libmpv-${VERSION}-arm64-src.tar.gz"
+          need "$mac/THIRD_PARTY_NOTICES.md"
+          need "$win/mumu-setup-${VERSION}-amd64.exe"
+          need "$win/mumu-${VERSION}-windows-amd64-portable.zip"
+          need "$win/mumu-libmpv-${VERSION}-windows-amd64.tar.gz"
+          need "$win/mumu-libmpv-${VERSION}-windows-amd64-src.tar.gz"
+          need "$win/install.ps1"
+
+          cp "$mac/mumu-${VERSION}-arm64.dmg" "$stage/"
+          cp "$mac/mumu-libmpv-${VERSION}-arm64.tar.gz" "$stage/"
+          cp "$mac/mumu-libmpv-${VERSION}-arm64-src.tar.gz" "$stage/"
+          cp "$mac/THIRD_PARTY_NOTICES.md" "$stage/"
+          cp "$win/mumu-setup-${VERSION}-amd64.exe" "$stage/"
+          cp "$win/mumu-${VERSION}-windows-amd64-portable.zip" "$stage/"
+          cp "$win/mumu-libmpv-${VERSION}-windows-amd64.tar.gz" "$stage/"
+          cp "$win/mumu-libmpv-${VERSION}-windows-amd64-src.tar.gz" "$stage/"
+          cp "$win/install.ps1" "$stage/"
+
+          if compgen -G "$stage/*linux*" >/dev/null; then
+            echo "::error::Linux assets are outside the v0.2.0 published matrix"
+            exit 1
+          fi
+          ls -lh "$stage"
+
+      - name: Write one SHA256SUMS and latest.json
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          set -euo pipefail
+          stage="release/assets"
           (
             cd "$stage"
-            shasum -a 256 mumu-*.dmg mumu-libmpv-*.tar.gz THIRD_PARTY_NOTICES.md > SHA256SUMS
-          )
+            sha256sum \
+              "mumu-${VERSION}-arm64.dmg" \
+              mumu-libmpv-*.tar.gz \
+              "mumu-setup-${VERSION}-amd64.exe" \
+              "mumu-${VERSION}-windows-amd64-portable.zip" \
+              install.ps1 \
+              THIRD_PARTY_NOTICES.md | sort -k2
+          ) > "$stage/SHA256SUMS"
 
-          digest="$(shasum -a 256 "$stage/mumu-${VERSION}-arm64.dmg" | awk '{print $1}')"
+          digest="$(sha256sum "$stage/mumu-${VERSION}-arm64.dmg" | awk '{print $1}')"
           jq -n \
             --arg version "$VERSION" \
             --arg dmg "https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/mumu-${VERSION}-arm64.dmg" \
@@ -115,12 +222,17 @@ jobs:
             '{version:$version,arch:"arm64",minimumSystemVersion:"13.0",signed:false,dmg:$dmg,sha256:$sha,notes:$notes}' \
             >"$stage/latest.json"
 
-          ls -lh "$stage"
+          cat "$stage/SHA256SUMS"
 
       - name: Upload the draft release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          draft="$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)"
+          if [ "$draft" != "true" ]; then
+            echo "::error::release $GITHUB_REF_NAME is published; refusing to overwrite it"
+            exit 1
+          fi
           gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --clobber \
-            build/release/*
+            release/assets/*
