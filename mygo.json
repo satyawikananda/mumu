@@ -2,7 +2,7 @@
   "name": "Mumu",
   "slug": "mumu",
   "identifier": "dev.satyawikananda.mumu",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "copyright": "Copyright © 2026 Satya Wikananda",
   "license": "MIT",
   "out": "build",

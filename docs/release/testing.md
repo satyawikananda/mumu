@@ -71,7 +71,7 @@ tests and all six container rows passed.
 ```powershell
 # Windows runner or clean VM
 go tool mygo build -platform windows/amd64
-go run ./tools/winpackage all -stage build/windows-amd64 -version 0.1.0
+go run ./tools/winpackage all -stage build/windows-amd64 -version 0.2.0
 powershell -NoProfile -ExecutionPolicy Bypass -File packaging/windows/test-install.ps1 `
   -Stage build/windows-amd64
 ```
@@ -412,6 +412,9 @@ check #56 acceptance criteria until the run is attached to the issue.
 - [ ] `golangci-lint run ./cmd/... ./internal/...`
 - [ ] `make package`
 - [ ] `packaging/macos/verify-app.sh` passes
+- [ ] `windows.yml` dispatch is green on the tagged revision
+- [ ] Release dry run (draft tag) has one `SHA256SUMS`, no Linux assets and no
+  published-release overwrite
 - [ ] `Contents/Resources/libSqlitecore.dylib` exists next to `libmpv`
 - [ ] `spctl -a` rejects the unsigned app, as expected
 - [ ] Manual QA items that can run are recorded
@@ -425,7 +428,12 @@ check #56 acceptance criteria until the run is attached to the issue.
 - [ ] `mumu-<version>-arm64.dmg`
 - [ ] `mumu-libmpv-<version>-arm64.tar.gz`
 - [ ] `mumu-libmpv-<version>-arm64-src.tar.gz`
-- [ ] `SHA256SUMS`
+- [ ] `mumu-setup-<version>-amd64.exe`
+- [ ] `mumu-<version>-windows-amd64-portable.zip`
+- [ ] `mumu-libmpv-<version>-windows-amd64.tar.gz`
+- [ ] `mumu-libmpv-<version>-windows-amd64-src.tar.gz`
+- [ ] `install.ps1`
+- [ ] `SHA256SUMS` (one combined file)
 - [ ] `latest.json`
 - [ ] `THIRD_PARTY_NOTICES.md`
 
@@ -445,11 +453,13 @@ check #56 acceptance criteria until the run is attached to the issue.
 - [ ] `SHA256SUMS`, notices and LGPL source archive are attached
 - [ ] Unsigned/SmartScreen behavior is documented
 - [ ] Windows CI artifacts are green, but no release is published before the gate
+- [ ] One-line installer passes under PowerShell 5.1 and 7 with a mixed
+  `SHA256SUMS`
 
 ### Release notes
 
 - [ ] Version and minimum macOS 13.0
-- [ ] Apple Silicon only; Intel is not supported in v0.1
+- [ ] Apple Silicon only; Intel is not supported in v0.2
 - [ ] Unsigned: System Settings > Privacy & Security > Open Anyway
 - [ ] SHA-256 verification instructions
 - [ ] LGPL runtime source link

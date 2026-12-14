@@ -141,7 +141,7 @@ root. A host that is not Ubuntu 22.04 declares a different glibc baseline; set
 ```sh
 bash packaging/linux/prepare-runtime.sh
 go tool mygo build -platform linux/amd64
-go run ./tools/linpackage all -stage build/linux-amd64 -version 0.1.0
+go run ./tools/linpackage all -stage build/linux-amd64 -version 0.2.0
 bash packaging/linux/test-install.sh deb build/linux-amd64
 ```
 
@@ -173,14 +173,14 @@ artifact.
 ### Debian, Ubuntu
 
 ```sh
-sudo apt install ./mumu_0.1.0_amd64.deb
+sudo apt install ./mumu_0.2.0_amd64.deb
 sudo apt remove mumu
 ```
 
 ### Fedora
 
 ```sh
-sudo dnf install ./mumu-0.1.0-1.x86_64.rpm
+sudo dnf install ./mumu-0.2.0-1.x86_64.rpm
 sudo dnf remove mumu
 ```
 
@@ -246,7 +246,7 @@ Automated in CI:
 ```sh
 bash packaging/linux/build-lgpl-runtime.sh
 bash packaging/linux/package.sh
-go run ./tools/linpackage all -stage build/linux-amd64 -version 0.1.0
+go run ./tools/linpackage all -stage build/linux-amd64 -version 0.2.0
 MUMU_MPV_LIBRARY=$PWD/build/linux-runtime/lib \
 MUMU_MPV_INCLUDE=$PWD/build/linux-runtime/include \
   bash packaging/qa/test-headless.sh

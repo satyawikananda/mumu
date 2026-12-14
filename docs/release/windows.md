@@ -99,7 +99,7 @@ there is no separate Windows QA tag.
 
 ```sh
 go tool mygo build -platform windows/amd64
-go run ./tools/winpackage all -stage build/windows-amd64 -version 0.1.0
+go run ./tools/winpackage all -stage build/windows-amd64 -version 0.2.0
 ```
 
 `winpackage` checks:
@@ -142,7 +142,7 @@ desktop shortcut on the finish page. Silent installs (`/S`) create no desktop
 shortcut. A custom folder is chosen on the directory page or with `/D=`:
 
 ```powershell
-Start-Process .\mumu-setup-0.1.0-amd64.exe `
+Start-Process .\mumu-setup-0.2.0-amd64.exe `
   -ArgumentList '/S /D=C:\Users\Jöhn\Programs with spaces\Mumu' -Wait
 ```
 
@@ -249,7 +249,7 @@ Automated on Windows CI:
 
 ```powershell
 go tool mygo build -platform windows/amd64
-go run ./tools/winpackage all -stage build/windows-amd64 -version 0.1.0
+go run ./tools/winpackage all -stage build/windows-amd64 -version 0.2.0
 go test ./internal/diagnostics ./internal/winpe ./internal/winpackage
 powershell -NoProfile -ExecutionPolicy Bypass -File packaging/windows/test-install.ps1 `
   -Stage build/windows-amd64
