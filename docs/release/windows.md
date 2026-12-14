@@ -2,10 +2,9 @@
 
 Status: **candidate**. The Windows x64 stage builds and passes the local PE and
 import-closure verifier, but clean-machine installation, launch and playback
-are still pending. It is not a published release. Default Windows builds still
-refuse Play until the software presentation path is promoted and its Windows GUI
-evidence is recorded (#56). The `mumu_swpresent` variant exists only for that QA
-work.
+are still pending. It is not a published release. Windows/amd64 default builds
+now use the software presentation path; the Windows GUI and performance
+evidence (#56) is still required before a release claim.
 
 Windows 10 22H2 and Windows 11 x64 are the candidate baseline. The release claim
 is made only after a clean native x64 run on each stated version. ARM64 Windows
@@ -93,14 +92,8 @@ make package-windows
 ```
 
 `make windows-runtime` builds only the runtime. `make package-windows` builds
-and verifies the app. The `mumu_swpresent` QA variant:
-
-```sh
-make package-windows-sw
-```
-
-It is written to `build/swpresent/windows-amd64/` and is never a release
-artifact.
+and verifies the app. The default stage carries the software presentation path;
+there is no separate Windows QA tag.
 
 ### Direct Go commands
 
@@ -209,8 +202,8 @@ Without `--json`, the report is written to `%APPDATA%\Mumu\logs\diagnostics.json
 - `libmpv/runtime.json` verifies every runtime DLL's size and SHA-256;
 - storage open/close;
 - runtime load and client API;
-- presentation mode (`unsupported` in the default build, `software` with
-  `mumu_swpresent`).
+- presentation mode (`software` in the default build; `unsupported` on other
+  targets without a presentation path).
 
 Exit codes:
 
@@ -271,8 +264,8 @@ Manual clean-machine QA is still required for a release claim:
 
 - no Go, MyGo, MSYS2, npm or manual mpv installation;
 - offline launch, no first-launch native download;
-- default build refuses Play with an honest error;
-- `mumu_swpresent` artifact plays an authorized HLS/MPEG-TS fixture with audio;
+- default build plays an authorized HLS/MPEG-TS fixture with audio, or reports a
+  missing runtime honestly;
 - pause, live-edge resume, PiP, resize, fullscreen and shutdown;
 - SmartScreen observation, standard user, spaces/non-ASCII paths;
 - upgrade and uninstall preserve the library.
@@ -295,8 +288,8 @@ Every release publishes the corresponding source, build script and flags as
 ## Known limitations
 
 - Windows 10 22H2 remains unverified until a clean machine run is recorded.
-- Default Windows builds refuse Play; `mumu_swpresent` is QA-only until #56 is
-  promoted and its Windows GUI evidence is recorded.
+- Default Windows builds use the software presentation path; #56 GUI and
+  performance evidence is still required before a release claim.
 - No hardware decoding; the software path uses `hwdec=no`.
 - No code signing.
 - Installer upgrades do not remove obsolete files from the install folder.

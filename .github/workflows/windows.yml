@@ -21,6 +21,7 @@ on:
       - 'third_party/**'
       - '.github/workflows/windows.yml'
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
@@ -94,22 +95,10 @@ jobs:
           if-no-files-found: error
 
   package:
-    name: package (${{ matrix.variant }})
+    name: package (windows/amd64)
     needs: runtime
     runs-on: windows-2022
     timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - variant: default
-            out: build
-            stage: build/windows-amd64
-            tags: ''
-          - variant: swpresent
-            out: build/swpresent
-            stage: build/swpresent/windows-amd64
-            tags: mumu_swpresent
     steps:
       - uses: actions/checkout@v7
 
@@ -155,11 +144,6 @@ jobs:
           $version = (Get-Content mygo.json -Raw | ConvertFrom-Json).version
           "version=$version" >> $env:GITHUB_OUTPUT
 
-      - name: Configure the QA presentation tag
-        if: matrix.tags != ''
-        shell: pwsh
-        run: echo "GOFLAGS=-tags=${{ matrix.tags }}" >> $env:GITHUB_ENV
-
       - name: Stage the runtime
         shell: pwsh
         run: |
@@ -168,7 +152,7 @@ jobs:
 
       - name: Build the app and installer
         shell: pwsh
-        run: go tool mygo build -platform windows/amd64 -o "${{ matrix.out }}"
+        run: go tool mygo build -platform windows/amd64 -o build
 
       - name: Create the runtime and source archives
         shell: bash
@@ -176,33 +160,28 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           set -euo pipefail
-          mkdir -p "${{ matrix.stage }}"
-          tar -czf "${{ matrix.stage }}/mumu-libmpv-${VERSION}-windows-amd64.tar.gz" \
+          stage="build/windows-amd64"
+          mkdir -p "$stage"
+          tar -czf "$stage/mumu-libmpv-${VERSION}-windows-amd64.tar.gz" \
             -C build/windows-runtime/lib .
-          if [[ "${{ matrix.variant }}" == "default" ]]; then
-            bash packaging/windows/collect-sources.sh "$VERSION" "${{ matrix.stage }}"
-          fi
+          bash packaging/windows/collect-sources.sh "$VERSION" "$stage"
 
       - name: Verify, make the portable archive, write evidence
         shell: pwsh
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          $extra = "mumu-libmpv-$env:VERSION-windows-amd64.tar.gz"
-          if ("${{ matrix.variant }}" -eq "default") {
-            $extra += ",mumu-libmpv-$env:VERSION-windows-amd64-src.tar.gz"
-          }
+          $extra = "mumu-libmpv-$env:VERSION-windows-amd64.tar.gz,mumu-libmpv-$env:VERSION-windows-amd64-src.tar.gz"
           go run ./tools/winpackage all `
-            -stage "${{ matrix.stage }}" `
+            -stage "build/windows-amd64" `
             -version "$env:VERSION" `
             -extra "$extra"
 
       - name: Windows packaging unit tests
         shell: pwsh
-        run: go test ./internal/diagnostics ./internal/winpe ./internal/winpackage
+        run: go test ./internal/diagnostics ./internal/video/... ./internal/app/... ./internal/winpe ./internal/winpackage
 
       - name: Build a synthetic previous installer
-        if: matrix.variant == 'default'
         shell: pwsh
         run: |
           $original = Get-Content mygo.json -Raw
@@ -215,41 +194,39 @@ jobs:
           }
 
       - name: Clean install, upgrade, uninstall, portable
-        if: matrix.variant == 'default'
         shell: pwsh
         run: |
           powershell -NoProfile -ExecutionPolicy Bypass -File packaging/windows/test-install.ps1 `
-            -Stage "${{ matrix.stage }}" `
+            -Stage "build/windows-amd64" `
             -Version "${{ steps.version.outputs.version }}" `
             -PreviousInstaller "build-prev/windows-amd64/mumu-setup-0.0.9-amd64.exe"
 
       - name: PowerShell one-line installer
-        if: matrix.variant == 'default'
         shell: pwsh
         run: |
           powershell -NoProfile -ExecutionPolicy Bypass -File packaging/windows/test-install-script.ps1 `
-            -Stage "${{ matrix.stage }}"
+            -Stage "build/windows-amd64"
 
       - uses: actions/upload-artifact@v6
         with:
-          name: windows-${{ matrix.variant }}
+          name: windows-default
           path: |
-            ${{ matrix.stage }}/*.exe
-            ${{ matrix.stage }}/*.zip
-            ${{ matrix.stage }}/*.tar.gz
-            ${{ matrix.stage }}/SHA256SUMS
-            ${{ matrix.stage }}/install.ps1
-            ${{ matrix.stage }}/windows-artifact.json
-            ${{ matrix.stage }}/install-evidence.json
-            ${{ matrix.stage }}/install-script-evidence.json
+            build/windows-amd64/*.exe
+            build/windows-amd64/*.zip
+            build/windows-amd64/*.tar.gz
+            build/windows-amd64/SHA256SUMS
+            build/windows-amd64/install.ps1
+            build/windows-amd64/windows-artifact.json
+            build/windows-amd64/install-evidence.json
+            build/windows-amd64/install-script-evidence.json
           if-no-files-found: error
 
       - uses: actions/upload-artifact@v6
         if: always()
         with:
-          name: windows-evidence-${{ matrix.variant }}
+          name: windows-evidence
           path: |
-            ${{ matrix.stage }}/windows-artifact.json
-            ${{ matrix.stage }}/install-evidence.json
-            ${{ matrix.stage }}/install-script-evidence.json
+            build/windows-amd64/windows-artifact.json
+            build/windows-amd64/install-evidence.json
+            build/windows-amd64/install-script-evidence.json
           if-no-files-found: warn

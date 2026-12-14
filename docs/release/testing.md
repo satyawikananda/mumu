@@ -53,10 +53,10 @@ artifacts. The macOS ARM64 job runs in `.github/workflows/ci.yml` after
 `make package`.
 
 `.github/workflows/windows.yml` builds the pinned Windows runtime in MSYS2
-UCRT64, packages the default and `mumu_swpresent` QA stages, verifies the PE
-closure and runtime manifest, runs the clean-install smoke test and uploads the
-installer, portable archive, runtime/source archives and checksums. It is not a
-release workflow.
+UCRT64, packages the default stage with the software presentation path, verifies
+the PE closure and runtime manifest, runs the clean-install smoke test and
+uploads the installer, portable archive, runtime/source archives and checksums.
+It is not a release workflow.
 
 `.github/workflows/linux.yml` builds the pinned runtime in the Ubuntu 22.04
 container from `packaging/linux/builder.json`, packages the default and
@@ -182,15 +182,14 @@ artifact SHA-256, commands and screenshots.
    published-shape `install.ps1`; on a real machine, after a Windows release
    exists, test `irm <release>/install.ps1 | iex`.
 2. Confirm the Start menu shortcut and Settings > Apps entry. Launch the app:
-   the default build opens Watch and refuses Play with an actionable message.
+   the default build opens Watch and can start an authorized stream.
 3. Run `Mumu.exe --diagnostics --json <path>`; the report says `storage=ok`,
-   `runtime=ok`, `presentation=unsupported`, and `dll-closure` has no missing
+   `runtime=ok`, `presentation=software`, and `dll-closure` has no missing
    imports.
 4. Restart the app and the diagnostics; the local library survives.
-5. Install the `mumu_swpresent` QA artifact over the installed copy only in a
-   VM. Import an authorized HLS or MPEG-TS fixture, with explicit private-host
+5. Import an authorized HLS or MPEG-TS fixture, with explicit private-host
    consent for loopback, and verify video, audible audio, pause, live-edge
-   resume, PiP, resize, fullscreen and shutdown.
+   resume, PiP, resize, fullscreen, DPI scaling and shutdown.
 6. Rename `libmpv` and `Sqlitecore.dll` one at a time. Diagnostics reports the
    failure and exits 4 or 3; the app does not crash or play audio without a
    picture. Restore both.
@@ -347,15 +346,15 @@ Manual checks, recorded per run:
 6. Capture the main window while paused and an OS-level screenshot of the PiP
    chrome. Save them beside the JSON evidence.
 
-### Flagged software presentation (#56)
+### Software presentation (#56)
 
-This is the experimental production adapter, not a release claim and not a
-substitute for the #55 target runs. A default Windows/Linux build still refuses
-Play. Build the app with the opt-in tag:
+This is the production adapter, not a release claim and not a substitute for
+the #55 target runs. Windows/amd64 uses it by default. Linux/amd64 still needs
+the opt-in tag:
 
 ```sh
 # Windows PowerShell
-go build -tags=mumu_swpresent -o build\mumu-swpresent.exe ./cmd/mumu
+go build -o build\mumu.exe ./cmd/mumu
 
 # Linux
 go build -tags=mumu_swpresent -o build/mumu-swpresent ./cmd/mumu
@@ -388,8 +387,8 @@ check #56 acceptance criteria until the run is attached to the issue.
 ## Known gaps
 
 - No recorded 60-minute soak at 720p and 1080p.
-- No Windows/Linux GUI run of the `mumu_swpresent` production adapter; the
-  default build still refuses Play there.
+- No Windows/Linux GUI run of the production software adapter. Windows/amd64
+  uses it by default; Linux/amd64 keeps `mumu_swpresent`.
 - The Windows x64 installer/portable candidate has not yet been recorded on a
   clean native Windows 10/11 machine. CI artifacts and UTM x64 emulation are not
   a substitute.
@@ -435,8 +434,10 @@ check #56 acceptance criteria until the run is attached to the issue.
 - [ ] `go run ./tools/winpackage all -stage build/windows-amd64 -version <version>`
 - [ ] `packaging/windows/test-install.ps1 -Stage build/windows-amd64` passes
 - [ ] Clean native Windows 11 x64 and Windows 10 22H2 runs are recorded
-- [ ] `mumu_swpresent` Windows GUI evidence is recorded before any playback claim
-- [ ] Default build refuses Play honestly and never plays audio only
+- [ ] Windows default software GUI, DPI and performance evidence is recorded
+  before any playback claim
+- [ ] Unsupported Linux builds still refuse Play honestly and never play audio
+  only
 - [ ] Installer/portable/uninstall preserve `%APPDATA%\Mumu\mumu.db`
 - [ ] Spaces and non-ASCII install paths work
 - [ ] Missing `libmpv` and `Sqlitecore.dll` produce diagnostics, not a crash

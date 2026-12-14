@@ -22,7 +22,8 @@ No layer above the adapter calls libmpv directly.
 | Target | Engine | Video presentation | Product behavior |
 |---|---|---|---|
 | `darwin/arm64` | real libmpv | retained `NSOpenGLView` and render thread | Watch and PiP |
-| `windows/amd64`, `linux/amd64` | real libmpv | software bitmap **only** with `mumu_swpresent` | default: Play refuses; flagged build: Watch and PiP |
+| `windows/amd64` | real libmpv | software bitmap by default | Watch and PiP |
+| `linux/amd64` | real libmpv | software bitmap **only** with `mumu_swpresent` | default: Play refuses; flagged build: Watch and PiP |
 | any other target | stub | none | the runtime is reported unavailable |
 
 Headless means the engine can create a client, decode into `vo=null`/`ao=null`,
@@ -33,9 +34,10 @@ or records a channel as watched when presentation is unsupported. The shared
 engine depends on the `player.FrameRenderer` port, not on the macOS concrete
 renderer.
 
-The Windows/Linux software path is experimental and opt-in. A default build
-still refuses Play. Build it with `-tags=mumu_swpresent`; the flag does not
-change macOS, which keeps the native bridge.
+The Windows software path is the default on `windows/amd64`. Linux keeps it
+opt-in: build with `-tags=mumu_swpresent`. The flag does not change macOS, which
+keeps the native bridge. Promotion does not replace the native GUI evidence
+required by #56.
 
 ## Native render bridge (macOS)
 
@@ -197,13 +199,12 @@ See [macOS packaging](../release/macos.md) for the pinned runtime and
 - Live streams are not assumed seekable. Pause holds a frame and stops audio, but
   a small residual network read remains while paused.
 - Codec and provider coverage is not universal.
-- Windows and Linux have no default video presentation. Their headless tests
-  prove the engine, loader and media proxy, not a window, resizing or PiP. The
-  flagged software bitmap path adds code and unit coverage but has no target GUI
-  evidence yet.
+- Windows amd64 defaults to the software bitmap path; Linux remains flagged.
+  Headless tests prove the engine, loader and media proxy, not a window,
+  resizing or PiP. The software path has code and unit coverage but no target
+  GUI or performance evidence yet.
 - Published release packaging remains macOS-only. Windows x64 has a candidate
-  installer and portable archive in `docs/release/windows.md`, but the default
-  build still refuses Play and the flagged presentation has no Windows GUI
-  evidence; no Windows desktop playback or 1080p60 claim is made.
+  installer and portable archive in `docs/release/windows.md`, but no Windows
+  desktop playback, installer or 1080p60 claim is made before the native gate.
 
 See [Validation](validation.md) for the tested configuration and remaining gaps.

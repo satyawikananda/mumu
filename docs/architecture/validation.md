@@ -150,17 +150,17 @@ No Windows or Linux player window, overlay, resize, fullscreen, DPI, PIP or
 compositor result exists in this repository yet. Cross-compilation and the
 headless SW test are not substitutes for those runs.
 
-## Flagged software presentation (#56)
+## Software presentation (#56)
 
-The production adapter behind `mumu_swpresent` was exercised by unit and
-cross-build checks only. It is not target evidence and does not change the
-default Windows/Linux behavior.
+The production adapter was exercised by unit and cross-build checks. It is the
+default presentation on windows/amd64 and stays behind `mumu_swpresent` on
+linux/amd64. It is not target evidence.
 
 | Item | Value |
 |---|---|
 | Package | `internal/video/software.go`, `internal/app/surface.go` |
-| Build tag | `mumu_swpresent` |
-| Targets compiled | `windows/amd64`, `linux/amd64` |
+| Build tag | none on `windows/amd64`; `mumu_swpresent` on `linux/amd64` |
+| Targets compiled | `windows/amd64` (default), `linux/amd64` (tagged) |
 | Render size | initial 1280x720; source follow capped at 1920x1080 |
 | Decoding | software (`hwdec=no`) |
 | UI | one Go bitmap shared by Watch and PiP |
@@ -171,9 +171,11 @@ Executed:
   cap, stale generation, renderer error, close order.
 - Unit tests for the app: presentation start failure, renderer teardown, one
   bitmap, Watch/PiP UI picture states and contain-fit.
-- Cross-compiled test binaries with the tag for Windows and Linux AMD64.
-- Cross-builds of `cmd/mumu` with the tag for both targets.
-- Default-build tests still refuse Play on platforms without a presentation.
+- Cross-compiled test binaries for Windows AMD64 default and Linux AMD64 with
+  the tag.
+- Cross-builds of `cmd/mumu` for both targets and tag variants.
+- Default Linux tests still refuse Play; Windows default tests report software
+  presentation.
 
 Not run:
 
@@ -182,8 +184,9 @@ Not run:
 - One bitmap shared by two MyGo windows on Windows/Linux.
 - X11 and Wayland behavior.
 
-A default build still reports `ModeUnsupported`. The flag is not a release
-support claim; the target checklist remains the gate.
+Default Linux still reports `ModeUnsupported`; Windows default reports
+`ModeSoftware`. The promotion is not a release support claim; the target
+checklist remains the gate.
 
 ## Windows packaging (#57)
 
@@ -199,7 +202,8 @@ Pending:
 - Windows 11 x64 native install, offline launch, diagnostics, upgrade,
   uninstall, portable and SmartScreen observation.
 - Windows 10 22H2 run, or an explicit “not verified” status.
-- `mumu_swpresent` Windows GUI playback, pause/PiP, resize and shutdown.
+- Windows default software GUI playback, pause/PiP, resize, fullscreen, DPI and
+  shutdown.
 - Missing `libmpv` and `Sqlitecore.dll` behavior on a clean machine.
 
 ## Linux packaging (#58)
@@ -303,8 +307,8 @@ The manual checklist is in [Testing](../release/testing.md).
 
 - No 60-minute or longer soak run with recorded results.
 - No Windows or Linux software-rendering player window, overlay or compositor
-  evidence yet; see ADR 0001. The `mumu_swpresent` production adapter is code
-  evidence only.
+  evidence yet; see ADR 0001. The production adapter is code evidence only, even
+  where windows/amd64 uses it by default.
 - No Windows/Linux shell GUI evidence for navigation, keyboard labels, dialogs,
   DPI, appearance, PiP chrome or window controls; see #59.
 - No per-process GPU, energy or thermal attribution.

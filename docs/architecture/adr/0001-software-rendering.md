@@ -1,21 +1,23 @@
 # ADR 0001: Cross-platform software video presentation
 
-- **Status:** Conditional, flagged implementation. macOS supplementary evidence
-  recorded; Windows 11 and Ubuntu 24.04 target evidence is still pending. The
-  production adapter exists only behind the `mumu_swpresent` build tag, so
-  default Windows/Linux builds remain unsupported.
+- **Status:** Conditional, promoted on windows/amd64; Linux remains flagged.
+  macOS supplementary evidence recorded; Windows 11 and Ubuntu 24.04 target
+  evidence is still pending. The production adapter is the default on
+  windows/amd64 and stays behind the `mumu_swpresent` build tag on linux/amd64,
+  so default Linux builds remain unsupported.
 - **Issue:** [#55](https://github.com/satyawikananda/mumu/issues/55)
 - **Baseline:** `75f082a` (main, 19 Nov 2026), rechecked at the issue-55 branch.
-- **Scope:** spike evidence plus the flagged production adapter for #56. No
-  target is promoted to default production presentation by this document yet.
+- **Scope:** spike evidence plus the production adapter for #56. Windows amd64
+  presentation is promoted in code; the release gate still requires the native
+  Windows GUI and performance runs. Linux remains flagged.
 
 ## Context
 
 The production macOS player presents video through a retained `NSOpenGLView`
 placed under MyGo's surface. That bridge is macOS-only, and MyGo has no portable
-native video texture. Default Windows and Linux builds still run the headless
-libmpv engine and refuse to play because presenting audio without a picture is
-not watching.
+native video texture. Windows amd64 now presents through one software bitmap by
+default. Default Linux builds still run the headless libmpv engine and refuse to
+play because presenting audio without a picture is not watching.
 
 The spike must answer whether libmpv's software render API is a viable portable
 presentation path on Windows 11 and Ubuntu 24.04, before any production UI depends
@@ -29,12 +31,12 @@ Use one libmpv client and one `mpv_render_context` created with
 converted to premultiplied RGBA and published to one `ui.Bitmap` on the MyGo main
 thread. Watch and PiP share the one session, one client and one render context.
 
-The spike is isolated in `cmd/swspike`. The same `sw` presenter now backs a
-production adapter in `internal/video/software.go`, compiled only for
-`windows/amd64` and `linux/amd64` builds carrying `mumu_swpresent`. Default
-builds keep the unsupported message. Production Watch/PiP keep the existing
-macOS native surface path; `Watch.SetPicture` and `PiP.SetPicture` remain
-optional and accept no picture there.
+The spike is isolated in `cmd/swspike`. The same `sw` presenter backs a
+production adapter in `internal/video/software.go`. It compiles for
+`windows/amd64` by default and for `linux/amd64` behind `mumu_swpresent`; other
+Linux builds keep the unsupported message. Production Watch/PiP keep the
+existing macOS native surface path; `Watch.SetPicture` and `PiP.SetPicture`
+remain optional and accept no picture there.
 
 ## Implemented contract
 
@@ -118,9 +120,8 @@ path. It adds:
 
 `internal/app` creates one bitmap shared by Watch and PiP and sets both pictures
 on the UI thread. `hwdec=no` matches the validated software decode path.
-Enabling it requires the `mumu_swpresent` build tag on `windows/amd64` or
-`linux/amd64`; default builds still refuse Play. This implementation is not
-target evidence.
+Windows/amd64 enables it by default; linux/amd64 still requires the
+`mumu_swpresent` build tag. This implementation is not target evidence.
 
 ## Evidence
 
@@ -266,15 +267,16 @@ evidence only; its target rows still decide GO, CONDITIONAL GO or NO-GO.
 - No Windows/Linux GUI evidence exists in this development environment. The
   target runs are the remaining gate and must not be replaced by cross-compilation
   or CI unit tests.
-- The flagged production adapter adds a software path but does not change the
-  target decision. Installers, hardware decode, HDR and recording remain out of
-  scope.
+- The production adapter adds a software path and promotes it on windows/amd64,
+  but does not satisfy the target decision by itself. Installers, hardware
+  decode, HDR and recording remain out of scope.
 
 ## Consequences
 
-- The repository gains an experimental command, a flagged production adapter
-  and an optional UI picture seam, but the production macOS path and the default
-  product playback rules are unchanged.
+- The repository gains an experimental command, a production adapter and an
+  optional UI picture seam. Windows amd64 default playback now uses the software
+  path; macOS native playback is unchanged and Linux stays flagged until its own
+  desktop QA is recorded.
 - The headless native CI script now also requires
   `TestIntegrationSoftwareRender`; the next Linux and Windows CI run must pass it
   before those targets have even this partial evidence. The test proves the

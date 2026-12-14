@@ -22,7 +22,7 @@ Product principles:
 ### MUST
 
 - Use **Go** for the app and **MyGo native UI (`github.com/egoist/mygo/ui`)** for all screens and widgets.
-- Target **macOS first**, with Apple Silicon as the initial QA target. Keep default Windows/Linux engine builds headless and testable. Any software video presentation stays behind an explicit build flag and is not release support until the target evidence is recorded.
+- Target **macOS first**, with Apple Silicon as the initial QA target. Windows/amd64 may use the software presentation path by default only after the #56 native GUI and performance evidence is recorded; until then treat it as a gated change. Linux/amd64 stays headless and testable by default, with the software path behind `mumu_swpresent`.
 - Use **libmpv** for playback (the initial Go binding candidate is `github.com/gen2brain/go-mpv`), subject to the playback validation.
 - Ensure Watch and PiP refer to a **single logical player session**.
 - Preserve the startup UX: fresh install opens **Discover with no country selected**; later launches offer **Home → Resume** when a valid recent channel exists; **never autoplay on launch**.
@@ -79,10 +79,11 @@ in `internal/`.
 | Go mpv binding | `gen2brain/go-mpv` 0.4.0, patched in `third_party/go-mpv` | Default adapter on darwin/arm64, windows/amd64 and linux/amd64; the runtime is opened explicitly, never in a package init |
 | libmpv runtime | Bundled LGPL build in `Contents/Resources/libmpv` on macOS; per-platform search order reuses `MUMU_MPV_LIBRARY` and bundle directories | Implemented; a missing, wrong-architecture or incompatible runtime is an actionable error, not a panic |
 | Renderer on macOS | MyGo Metal UI + separate native OpenGL video view | No direct Metal interop claim |
-| Renderer on Windows/Linux | Experimental software bitmap behind `mumu_swpresent` | Default builds are headless and refuse Play; flagged builds are not target-validated |
+| Renderer on Windows | Software bitmap (`internal/video/sw`) | Promoted to the default windows/amd64 path; native GUI and performance evidence still pending |
+| Renderer on Linux | Software bitmap behind `mumu_swpresent` | Default builds are headless and refuse Play; flagged builds are not target-validated |
 | PiP | Floating native window with one retained view/session | Lifecycle/Spaces/stacking observed on the tested Mac |
 | Persistence | SQLite via the MyGo plugin and its native module, local only | Implemented; native module loader since MyGo 0.9 |
-| Windows packaging | MyGo 0.9 NSIS installer, portable ZIP and pinned LGPL runtime | Candidate implemented; default Play refuses, release gate waits for #56 Windows GUI evidence |
+| Windows packaging | MyGo 0.9 NSIS installer, portable ZIP and pinned LGPL runtime | Candidate implemented; default playback uses the software path, release gate waits for #56 Windows GUI evidence |
 | Linux packaging | MyGo 0.9 DEB, RPM, tarball, PKGBUILD and pinned LGPL runtime | Candidate implemented; default Play refuses, release gate waits for #56 Ubuntu GUI evidence and Linux desktop QA |
 | Built-in discovery | iptv-org as a labelled community list, not rights clearance | Implemented |
 | Playlist format | M3U playlist and direct supported stream URLs | Implemented |
@@ -99,17 +100,17 @@ native runtime. There is no build tag to remember, and the old `mumu_mpv` tag is
 no longer used (passing it is harmless). CGO is not required: the binding is
 purego.
 
-Windows and Linux default builds get the engine but no video presentation. The
-app refuses a Play request with an actionable error before it opens a stream; it
-must not play audio or record history as if watching succeeded. Headless tests
-use `vo=null`/`ao=null` and prove decoding, control, headers and the media proxy.
+Windows/amd64 default builds now present through the software bitmap path: one
+libmpv software render context, one Go bitmap shared by Watch and PiP, and
+`hwdec=no`. Linux/amd64 keeps the same path behind the `mumu_swpresent` build
+tag, so default Linux builds still get the engine without presentation and
+refuse Play with an actionable error. Neither default plays audio or records
+history as if watching succeeded. Headless tests use `vo=null`/`ao=null` and
+prove decoding, control, headers and the media proxy.
 
-A `mumu_swpresent` build adds the experimental software bitmap path on
-`windows/amd64` and `linux/amd64`: one libmpv software render context, one Go
-bitmap shared by Watch and PiP, and `hwdec=no`. It has unit and cross-build
-coverage only. It is not target evidence, and default builds must keep the
-unsupported message until the #55 target checklist is recorded. Neither form
-proves a player window, resizing or PiP without that run.
+The software path has unit and cross-build coverage. Windows GUI, resize,
+fullscreen, DPI, PiP and performance evidence is still pending; a green build is
+not target evidence. Linux keeps the flag until its own desktop QA is recorded.
 
 The runtime is opened on the first Play, not at launch, so starting mumu on a
 machine without mpv stays silent and the Watch page only reports a missing
@@ -223,19 +224,18 @@ keeps all pointer input. See [Video surface](docs/architecture/video-surface.md)
   and `internal/video/sw` are experimental. Their GO/CONDITIONAL GO/NO-GO per
   platform is recorded in
   [ADR 0001](docs/architecture/adr/0001-software-rendering.md). The production
-  adapter exists only behind `mumu_swpresent`; until the Windows 11 and Ubuntu
-  24.04 runs are recorded, default presentation stays unsupported on those
-  platforms. Compilation, cross-builds or a headless SW test are not a
-  player-window result and do not satisfy #56.
+  adapter is the default on windows/amd64 and stays behind `mumu_swpresent` on
+  linux/amd64. The Windows GUI and performance runs and the Ubuntu 24.04 runs
+  are still pending; do not treat the promotion or a green cross-build as target
+  evidence. Compilation and a headless SW test do not satisfy #56.
 - **Foundation:** bootstrap, native shell, playback controller and SQLite.
 - **Sources:** M3U parser, bounded network policy, community catalog and source
   management.
 - **Product UX:** Discover, Home, Watch, PiP and Library.
 - **Windows packaging (#57):** the installer, portable ZIP, pinned runtime,
   PE/import closure and clean-install smoke test are candidates. A green CI
-  artifact is not a release: the default build still refuses Play and the
-  Windows 10/11 native x64 QA and #56 GUI evidence must be recorded before a
-  release claim.
+  artifact is not a release: the default software path needs the Windows 10/11
+  native x64 QA and #56 GUI evidence before a release claim.
 - **Linux packaging (#58):** the DEB, RPM, tarball, PKGBUILD, pinned Ubuntu
   22.04 runtime, ELF/glibc closure and container install matrix are candidates.
   A green CI artifact is not a release: the default build still refuses Play and
@@ -262,7 +262,7 @@ internal/player/      # Playback controller, state machine and Engine port
 internal/player/libmpv/  # libmpv adapter (darwin/arm64, windows/amd64, linux/amd64) and runtime discovery
 internal/player/libmpv/library/  # libmpv search order, testable without a dylib
 third_party/go-mpv/   # pinned binding, patched for an explicit runtime loader
-internal/video/       # Native surface or experimental software bitmap presentation
+internal/video/       # Native surface or software bitmap presentation
 internal/video/sw/    # Software frame pool/presenter for the spike and flagged path
 internal/catalog/     # Channel domain, identity, validation and provider boundary
 internal/netguard/    # Bounded HTTP client and untrusted-URL policy

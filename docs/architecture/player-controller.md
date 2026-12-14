@@ -117,12 +117,12 @@ native code. No build tag is needed for the engine; the old `mumu_mpv` tag is
 accepted but has no effect. The separate `mumu_swpresent` tag selects the
 presentation adapter, not the engine. CGO is not required.
 
-Windows and Linux get the engine and, by default, no video presentation. They
-are headless targets: `vo=null`/`ao=null` tests prove decode, metadata, control
-and the media proxy, while the app refuses Play before loading a stream. A
-separate `mumu_swpresent` build adds the experimental software bitmap surface;
-it has unit coverage but no target GUI evidence yet. Neither form proves a
-player window or PiP on Windows/Linux without that run.
+Windows amd64 gets the engine and the software bitmap surface by default. Linux
+defaults to the engine with no video presentation and refuses Play before
+loading a stream; `mumu_swpresent` opts into the same software surface. Headless
+`vo=null`/`ao=null` tests prove decode, metadata, control and the media proxy.
+The software surface has unit coverage but no target GUI evidence yet; a build
+is not proof of a player window or PiP.
 
 Upstream 0.4.0 opens libmpv from a package `init()` and panics when the dylib is
 missing (`purego_darwin.go`), which would crash every launch on a machine
