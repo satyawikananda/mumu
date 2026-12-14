@@ -59,15 +59,15 @@ Without JavaScript, all gallery screenshots and navigation remain visible; enhan
 
 ## Release and recording
 
-`src/data/site.ts` intentionally starts with an empty `release.macDownloadUrl`, `release.version`, and `demoVideo.src`.
+`src/data/site.ts` owns the current `VERSION` and the download URLs. Both `release.macDownloadUrl` and `release.windowsDownloadUrl` point at the stable `releases/latest` GitHub page so links survive future releases; bump `VERSION` alongside each release. Download controls stay disabled until a qualifying GitHub release URL is configured; unready pages emit `noindex, nofollow`.
 
 Before the public launch:
 
-1. Publish the real macOS Apple Silicon DMG and set its direct HTTPS `.dmg` URL and release version. The download button stays disabled until a qualifying URL is configured; prerelease pages emit `noindex, nofollow`.
+1. Publish the macOS Apple Silicon DMG and Windows amd64 assets, bump `VERSION`, and confirm the release URLs still resolve.
 2. Supply the approved MP4 recording through `demoVideo.src`. The optional native video player then appears with controls, a screenshot poster, and a load-error message. Until then, the screenshot simulation is used.
-3. Set Astro's production `site`, verify the DMG link and install guide, and review translations with native speakers.
+3. Set Astro's production `site`, verify the download links and installation guides, and review translations with native speakers.
 
-Windows and Linux buttons remain disabled and labelled coming soon. Copy avoids unmeasured performance claims or promises about third-party stream availability.
+The Windows button links to the current release alongside macOS. The Linux button remains disabled and labelled coming soon. The download section notes that builds are unsigned and includes Gatekeeper and SmartScreen guidance. Copy avoids unmeasured performance claims or promises about third-party stream availability.
 
 ## Cloudflare
 
