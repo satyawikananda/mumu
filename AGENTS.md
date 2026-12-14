@@ -22,7 +22,7 @@ Product principles:
 ### MUST
 
 - Use **Go** for the app and **MyGo native UI (`github.com/egoist/mygo/ui`)** for all screens and widgets.
-- Target **macOS first**, with Apple Silicon as the initial QA target. Keep future Windows/Linux adapters possible without claiming they work today.
+- Target **macOS first**, with Apple Silicon as the initial QA target. Windows/amd64 may use the software presentation path by default only after the #56 native GUI and performance evidence is recorded; until then treat it as a gated change. Linux/amd64 stays headless and testable by default, with the software path behind `mumu_swpresent`.
 - Use **libmpv** for playback (the initial Go binding candidate is `github.com/gen2brain/go-mpv`), subject to the playback validation.
 - Ensure Watch and PiP refer to a **single logical player session**.
 - Preserve the startup UX: fresh install opens **Discover with no country selected**; later launches offer **Home → Resume** when a valid recent channel exists; **never autoplay on launch**.
@@ -75,12 +75,16 @@ in `internal/`.
 | Design system | Semantic tokens and shared native components in `internal/ui` | Implemented: tokens, shell, Control Center and pages |
 | Fonts | Lexend display + Inter Tight body, bundled OFL faces | Implemented; no runtime download |
 | MyGo | `github.com/egoist/mygo` 0.9.0 | Pinned |
-| Playback engine | libmpv | Native child-surface path proven on the tested Mac |
-| Go mpv binding | `gen2brain/go-mpv` 0.4.0, patched in `third_party/go-mpv` | Default darwin/arm64 adapter; the runtime is opened explicitly, never in a package init |
-| libmpv runtime | Bundled LGPL build in `Contents/Resources/libmpv`; the packaged app prefers it, then `MUMU_MPV_LIBRARY`, the loader's own search path (`DYLD_LIBRARY_PATH`), `/opt/homebrew/lib`, `/usr/local/lib` | Implemented; a missing runtime is an actionable error, not a panic |
+| Playback engine | libmpv | macOS arm64 presentation proven; windows/amd64 and linux/amd64 headless adapter verified by native CI |
+| Go mpv binding | `gen2brain/go-mpv` 0.4.0, patched in `third_party/go-mpv` | Default adapter on darwin/arm64, windows/amd64 and linux/amd64; the runtime is opened explicitly, never in a package init |
+| libmpv runtime | Bundled LGPL build in `Contents/Resources/libmpv` on macOS; per-platform search order reuses `MUMU_MPV_LIBRARY` and bundle directories | Implemented; a missing, wrong-architecture or incompatible runtime is an actionable error, not a panic |
 | Renderer on macOS | MyGo Metal UI + separate native OpenGL video view | No direct Metal interop claim |
+| Renderer on Windows | Software bitmap (`internal/video/sw`) | Promoted to the default windows/amd64 path; native GUI and performance evidence still pending |
+| Renderer on Linux | Software bitmap behind `mumu_swpresent` | Default builds are headless and refuse Play; flagged builds are not target-validated |
 | PiP | Floating native window with one retained view/session | Lifecycle/Spaces/stacking observed on the tested Mac |
 | Persistence | SQLite via the MyGo plugin and its native module, local only | Implemented; native module loader since MyGo 0.9 |
+| Windows packaging | MyGo 0.9 NSIS installer, portable ZIP and pinned LGPL runtime | Candidate implemented; default playback uses the software path, release gate waits for #56 Windows GUI evidence |
+| Linux packaging | MyGo 0.9 DEB, RPM, tarball, PKGBUILD and pinned LGPL runtime | Candidate implemented; default Play refuses, release gate waits for #56 Ubuntu GUI evidence and Linux desktop QA |
 | Built-in discovery | iptv-org as a labelled community list, not rights clearance | Implemented |
 | Playlist format | M3U playlist and direct supported stream URLs | Implemented |
 | Backend / auth | None for MVP | Decided |
@@ -90,14 +94,30 @@ in `internal/`.
 
 ### libmpv runtime and the default build
 
-The real adapter is compiled by the default `darwin/arm64` build; every other
-target compiles a stub, so cross-builds need no native runtime. There is no
-build tag to remember, and the old `mumu_mpv` tag is no longer used (passing it
-is harmless). CGO is not required: the binding is purego.
+The real adapter is compiled for `darwin/arm64`, `windows/amd64` and
+`linux/amd64`; every other target compiles a stub, so cross-builds need no
+native runtime. There is no build tag to remember, and the old `mumu_mpv` tag is
+no longer used (passing it is harmless). CGO is not required: the binding is
+purego.
+
+Windows/amd64 default builds now present through the software bitmap path: one
+libmpv software render context, one Go bitmap shared by Watch and PiP, and
+`hwdec=no`. Linux/amd64 keeps the same path behind the `mumu_swpresent` build
+tag, so default Linux builds still get the engine without presentation and
+refuse Play with an actionable error. Neither default plays audio or records
+history as if watching succeeded. Headless tests use `vo=null`/`ao=null` and
+prove decoding, control, headers and the media proxy.
+
+The software path has unit and cross-build coverage. Windows GUI, resize,
+fullscreen, DPI, PiP and performance evidence is still pending; a green build is
+not target evidence. Linux keeps the flag until its own desktop QA is recorded.
 
 The runtime is opened on the first Play, not at launch, so starting mumu on a
 machine without mpv stays silent and the Watch page only reports a missing
-runtime when the viewer asks to play. The search order is:
+runtime when the viewer asks to play. The packaged app prefers its bundled
+runtime over any system copy. The search order is:
+
+macOS:
 
 1. `MUMU_MPV_LIBRARY` (a dylib file or `:`-separated directories);
 2. `Contents/Resources/libmpv` and `Contents/Resources` next to the executable,
@@ -106,7 +126,28 @@ runtime when the viewer asks to play. The search order is:
 4. `/opt/homebrew/lib/libmpv.dylib`, then `/usr/local/lib/libmpv.dylib`
    (and the `.2.dylib` variant of each).
 
-The packaged app therefore uses the runtime the release verified, and a
+Linux (`libmpv.so.2`, then `libmpv.so`):
+
+1. `MUMU_MPV_LIBRARY` (a file or `:`-separated directories);
+2. `<executable-dir>/libmpv`, then the executable directory;
+3. the dynamic loader's own search path, which honours `LD_LIBRARY_PATH`;
+4. `/usr/local/lib`, `/usr/lib`, `/lib`.
+
+Windows (`libmpv-2.dll`, `libmpv.dll`, `mpv-2.dll`, `mpv-1.dll`):
+
+1. `MUMU_MPV_LIBRARY` (a file or `;`-separated directories); every entry must be
+   absolute, and a relative entry is rejected with a clear error;
+2. `<executable-dir>/libmpv`, then the executable directory.
+
+Windows loading uses `LoadLibraryExW` with
+`LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32`, so a DLL's
+dependencies come only from its own directory and System32. The loader never
+searches the working directory or `PATH`, and the process search path is not
+changed. The binding validates the binary architecture, requires every entry
+point it registers, and accepts only client API major 2 with minor 1 or newer.
+A failed registration releases the handle and can be retried.
+
+The packaged macOS app therefore uses the runtime the release verified, and a
 Homebrew or system copy cannot silently shadow it; a dev build without a bundle
 keeps the loader-first order.
 
@@ -174,10 +215,32 @@ keeps all pointer input. See [Video surface](docs/architecture/video-surface.md)
 - **Playback feasibility:** native embedding and single-session PiP must have a
   recorded GO, CONDITIONAL GO or NO-GO result before production UI depends on
   them.
+- **Headless engine (#54):** `windows/amd64` and `linux/amd64` must pass the
+  native loader, ABI, header and address-policy tests on their own runners
+  before the adapter is claimed. Headless success does not satisfy the macOS
+  presentation gate, and the default Windows/Linux video presentation remains
+  unsupported.
+- **Software-rendering spike (#55) and flagged adapter (#56):** `cmd/swspike`
+  and `internal/video/sw` are experimental. Their GO/CONDITIONAL GO/NO-GO per
+  platform is recorded in
+  [ADR 0001](docs/architecture/adr/0001-software-rendering.md). The production
+  adapter is the default on windows/amd64 and stays behind `mumu_swpresent` on
+  linux/amd64. The Windows GUI and performance runs and the Ubuntu 24.04 runs
+  are still pending; do not treat the promotion or a green cross-build as target
+  evidence. Compilation and a headless SW test do not satisfy #56.
 - **Foundation:** bootstrap, native shell, playback controller and SQLite.
 - **Sources:** M3U parser, bounded network policy, community catalog and source
   management.
 - **Product UX:** Discover, Home, Watch, PiP and Library.
+- **Windows packaging (#57):** the installer, portable ZIP, pinned runtime,
+  PE/import closure and clean-install smoke test are candidates. A green CI
+  artifact is not a release: the default software path needs the Windows 10/11
+  native x64 QA and #56 GUI evidence before a release claim.
+- **Linux packaging (#58):** the DEB, RPM, tarball, PKGBUILD, pinned Ubuntu
+  22.04 runtime, ELF/glibc closure and container install matrix are candidates.
+  A green CI artifact is not a release: the default build still refuses Play and
+  the Linux desktop X11/Wayland QA and #56 Ubuntu GUI evidence must be recorded
+  before a release claim.
 - **Release:** packaging, licensing, resource checks and manual macOS QA.
 - **UI foundation:** MyGo upgrade, native overlay gate, tokens and shared
   components, Control Center, page integration, accessibility and release QA.
@@ -192,16 +255,19 @@ Repository tree:
 
 ```text
 cmd/mumu/             # Application entry point: wiring and Run only
+cmd/swspike/          # Experimental #55 software-rendering spike; not a product path
 internal/app/         # Composition root, window, cancellation, background jobs
 internal/ui/          # Native shell, semantic tokens, fonts, icons and shared components
 internal/player/      # Playback controller, state machine and Engine port
-internal/player/libmpv/  # libmpv adapter (default on darwin/arm64) and runtime discovery
+internal/player/libmpv/  # libmpv adapter (darwin/arm64, windows/amd64, linux/amd64) and runtime discovery
 internal/player/libmpv/library/  # libmpv search order, testable without a dylib
 third_party/go-mpv/   # pinned binding, patched for an explicit runtime loader
-internal/video/       # Native surface presentation boundary
+internal/video/       # Native surface or software bitmap presentation
+internal/video/sw/    # Software frame pool/presenter for the spike and flagged path
 internal/catalog/     # Channel domain, identity, validation and provider boundary
 internal/netguard/    # Bounded HTTP client and untrusted-URL policy
 internal/playlist/    # M3U parsing, content detection and source loading
+internal/localpath/   # File URL to host path conversion for local imports
 internal/sources/     # Catalog-to-storage mapping, built-in catalog and import service
 internal/logos/       # Bounded logo fetch, decode, cache and dominant artwork tint
 internal/storage/     # Local repositories and migrations
@@ -209,7 +275,12 @@ docs/architecture/    # System design and validation notes
 docs/ux/              # Shell and page behavior; screenshots stay out of git
 docs/release/         # Packaging, testing and release checklist
 resources/            # Packaged icon, licenses, third-party notices
-packaging/            # LGPL runtime build and macOS release gates
+packaging/macos/      # LGPL runtime build and macOS release gates
+packaging/windows/    # Windows runtime build, packaging, clean-install QA
+packaging/linux/      # Linux runtime build, packaging, container install QA
+packaging/qa/         # headless native evidence and soak helpers
+tools/winpackage/     # Windows stage, PE closure, portable ZIP and checksums
+tools/linpackage/     # Linux stage, ELF closure and release checksums
 tools/hlsfixture/     # Synthetic HLS fixture for local playback tests
 ```
 
@@ -288,11 +359,33 @@ Before claiming completion:
   - `go tool mygo dev` for a live-reloading native run.
   - `go test ./...`; use `go test -race ./...` before delivery (race needs cgo).
   - `go vet ./...` and `go tool mygo vet .` for MyGo UI lifetime checks.
-  - `gofmt -l ./cmd ./internal` (must print nothing).
-  - `golangci-lint run ./cmd/... ./internal/...` when the tool is installed, or `make lint`.
-  - `make package` for the full release: LGPL runtime, `go tool mygo build`,
+  - `gofmt -l ./cmd ./internal ./tools third_party/go-mpv` (must print nothing).
+  - `golangci-lint run ./cmd/... ./internal/... ./tools/linpackage/...` when the
+    tool is installed, or `make lint`.
+  - `cd third_party/go-mpv && go vet ./... && go test ./...` because it is a separate module.
+  - `make package` for the full macOS release: LGPL runtime, `go tool mygo build`,
     and `packaging/macos/verify-app.sh`.
+  - `make package-windows` with `MUMU_WINDOWS_RUNTIME=<dir>` on macOS/Linux, or
+    `make windows-runtime` then `make package-windows` in MSYS2 UCRT64. The
+    Windows CI workflow is the authoritative build.
+  - `go run ./tools/winpackage all -stage build/windows-amd64 -version <version>`
+    for PE headers, non-system DLL closure, runtime manifest, portable archive
+    and `SHA256SUMS`.
+  - `packaging/windows/test-install.ps1 -Stage build/windows-amd64` on Windows
+    for clean install, reinstall, missing runtime, uninstall and portable checks.
+  - `packaging/windows/test-install-script.ps1 -Stage build/windows-amd64` on
+    Windows for the downloadable `install.ps1` asset and its SHA-256 check.
+  - `make package-linux` on a machine with Docker, or `make linux-runtime` then
+    `make package-linux` on Linux x86-64, for the DEB, RPM, tarball and
+    PKGBUILD. The Linux CI workflow is the authoritative build.
+  - `go run ./tools/linpackage all -stage build/linux-amd64 -version <version>`
+    for ELF identity, SONAME/closure, glibc baseline, desktop integration,
+    runtime manifest and `SHA256SUMS`.
+  - `bash packaging/linux/test-install.sh <deb|rpm|arch|tar> build/linux-amd64`
+    with Docker for clean install, desktop files, offline launch, upgrade,
+    uninstall and data preservation.
   - On a machine with libmpv, `MUMU_MPV_LIBRARY=<dir>` plus `MUMU_MPV_TEST=1`/`MUMU_MPV_HEADER_TEST=1` for the gated `internal/player/libmpv` integration tests. A skip is not a pass.
+  - `MUMU_MPV_LIBRARY=<dir> MUMU_MPV_INCLUDE=<dir> bash packaging/qa/test-headless.sh` for the loader, ABI, header and address-policy evidence. It fails when a required test is skipped.
 - For native media work, record **OS, architecture, MyGo/libmpv versions, command, observable output, and tested stream type**.
 - Report a clear summary: changed files, tests actually run, constraints met, unverified items, and follow-up risks.
 - Do not mark acceptance criteria complete based solely on static code review or compilation if runtime video/PiP is required.

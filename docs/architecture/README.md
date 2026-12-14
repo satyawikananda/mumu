@@ -1,8 +1,9 @@
 # Architecture
 
-Mumu TV is a native macOS desktop TV player. MyGo renders every screen, libmpv
-plays the stream, and all user data stays on the device. The application has no
-WebView, no hosted backend and no account system.
+Mumu TV is a native desktop TV player, with macOS as its supported release and
+Windows/Linux x64 candidates. MyGo renders every screen, libmpv plays the
+stream, and all user data stays on the device. The application has no WebView,
+no hosted backend and no account system.
 
 This document describes the system boundaries and the runtime shape. Component
 details live in the linked documents.
@@ -13,7 +14,7 @@ details live in the linked documents.
 - One viewing session. Watch and Picture-in-Picture are two presentations of the
   same retained video surface and the same player.
 - Local first. Playlists, favorites, recent history and preferences live in
-  SQLite on the Mac.
+  SQLite on the device.
 - No autoplay. Launch never starts audio or network playback.
 - Evidence over assumption. A stream is not proven online, licensed or
   playable by its URL.
@@ -22,19 +23,26 @@ details live in the linked documents.
 
 ```text
 cmd/mumu/                 application entry point
+cmd/swspike/              experimental software-rendering spike (#55)
 internal/app/             composition root, window lifecycle, background jobs
 internal/ui/              MyGo shell, pages, tokens, fonts and components
 internal/player/          playback state machine and Engine port
 internal/player/libmpv/   libmpv adapter and runtime discovery
-internal/video/           retained native video surface and presentation
+internal/video/           video presentation: native surface or software bitmap
 internal/catalog/         channel domain, identity, filters and provider boundary
 internal/catalog/iptvorg/ community catalog and blocklists
 internal/netguard/        bounded HTTP client and untrusted URL policy
 internal/playlist/        M3U parsing, content detection and source loading
+internal/localpath/       file URL to host path conversion for local imports
 internal/sources/         catalog-to-storage mapping, built-in catalog and imports
 internal/logos/           bounded logo fetch, decode and cache
 internal/storage/         SQLite repositories and migrations
 ```
+
+The software-rendering spike is isolated in `cmd/swspike`. `internal/video/sw`
+also backs the production software bitmap path: the default on windows/amd64 and
+flagged with `mumu_swpresent` on linux/amd64. macOS keeps the native surface.
+See [ADR 0001](adr/0001-software-rendering.md).
 
 Dependencies point inward: UI dispatches intents, the app coordinates work,
 `player` owns playback state, `video` owns presentation, and domain packages own
@@ -123,7 +131,12 @@ and must not grow without a bound. Credentials are not stored; only sanitized
   MyGo surface. macOS OpenGL is deprecated, so the bridge stays replaceable.
 - The app does not claim direct Metal interop, zero-copy rendering, hardware
   decoding, frame-perfect presentation or support for every codec or provider.
-- Windows and Linux adapters may compile, but they are not supported releases.
+- Windows and Linux adapters may compile, and their x64 packages are candidates,
+  but they are not supported releases. Windows amd64 defaults to the software
+  bitmap path; Linux stays behind `mumu_swpresent`. The app must not play audio
+  or claim a picture without presentation. The Windows software path still needs
+  native GUI and performance evidence, and a green packaging pipeline does not
+  imply a supported desktop player.
 
 ## Related documents
 
@@ -137,4 +150,5 @@ and must not grow without a bound. Credentials are not stored; only sanitized
 - [Video surface](video-surface.md)
 - [Watch](watch.md)
 - [UX](../ux/shell.md)
+- [Platform support](../ux/platform-support.md)
 - [Release](../release/macos.md)

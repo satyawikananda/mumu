@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo"
+
 	"mumu/internal/player"
 	"mumu/internal/ui"
 	"mumu/internal/video"
@@ -46,6 +48,35 @@ func TestLoadStartupPreferences(t *testing.T) {
 	}
 	if mediaSnapshot(a).Muted {
 		t.Fatal("startup restored mute instead of the start-muted preference")
+	}
+}
+
+func TestNativeThemeSource(t *testing.T) {
+	for _, tc := range []struct {
+		mode ui.ThemeMode
+		want mygo.ThemeSource
+	}{
+		{mode: ui.ThemeDark, want: mygo.ThemeDark},
+		{mode: ui.ThemeLight, want: mygo.ThemeLight},
+		{mode: ui.ThemeSystem, want: mygo.ThemeSystem},
+		{mode: ui.ThemeMode(99), want: mygo.ThemeDark},
+	} {
+		if got := nativeThemeSource(tc.mode); got != tc.want {
+			t.Fatalf("nativeThemeSource(%v) = %q, want %q", tc.mode, got, tc.want)
+		}
+	}
+}
+
+func TestSetThemeModeAppliesNativeTheme(t *testing.T) {
+	a, f := discoverTestApp(t)
+	var applied []ui.ThemeMode
+	a.nativeTheme = func(mode ui.ThemeMode) { applied = append(applied, mode) }
+
+	a.setThemeMode(ui.ThemeLight)
+	f.waitUpdates(t, 1)
+
+	if len(applied) == 0 || applied[0] != ui.ThemeLight {
+		t.Fatalf("native themes = %v, want Light", applied)
 	}
 }
 

@@ -220,7 +220,7 @@ func (cc ControlCenter) View(c *ui.Context) {
 						}
 					}
 				})
-				FocusHint{Key: "⏎", Action: focusedHint, Visible: focusedHint != ""}.View(c)
+				FocusHint{Key: enterKeys[0], Action: focusedHint, Visible: focusedHint != ""}.View(c)
 
 				iconRow := ui.Row(c).FillWidth().Center().Gap(20).FocusGroup(ui.Horizontal)
 				iconRow.Children(func() {

@@ -86,6 +86,25 @@ type mediaState struct {
 const playbackUnavailableMessage = "Playback needs the libmpv runtime bundled with " + ui.ProductName +
 	". Reinstall " + ui.ProductName + ", or set MUMU_MPV_LIBRARY, then retry."
 
+// presentationUnavailableMessage separates a missing video surface from a
+// missing runtime. Headless engine builds must not pretend they can watch.
+const presentationUnavailableMessage = "Video presentation is not supported on this platform yet. " +
+	"Headless engine support does not enable watching channels."
+
+// presentationStartMessage reports that the selected presentation path exists
+// but could not start, so the viewer gets a retry instead of audio-only
+// playback.
+const presentationStartMessage = "The video presentation could not start. Retry the channel."
+
+// newWatchEngine refuses audio-only playback in the product. Headless tests
+// use the libmpv engine directly, independently of presentation support.
+func newWatchEngine(output string, volume int) (player.Engine, error) {
+	if video.Available() == video.ModeUnsupported {
+		return nil, video.ErrUnsupported
+	}
+	return newPlaybackEngine(output, volume)
+}
+
 // startWatch wires the Watch page and offers a resume.
 //
 // Playback is not opened here: the engine and its runtime are created on the
@@ -173,8 +192,8 @@ func (a *App) playerController() (*player.Controller, error) {
 // silently even when the controller reports a different volume.
 func (a *App) openPlayer() (*player.Controller, error) {
 	output := "null"
-	surfaceSupported := video.Supported()
-	if surfaceSupported {
+	presentation := video.Available()
+	if presentation != video.ModeUnsupported {
 		output = "libmpv"
 	}
 
@@ -194,21 +213,20 @@ func (a *App) openPlayer() (*player.Controller, error) {
 		player.WithFullscreenHandler(a.fullscreenHandler),
 	)
 
-	var surface video.Surface
-	if surfaceSupported {
-		renderer, ok := engine.(player.Renderer)
-		if ok {
-			surface, err = video.New(renderer)
-			if err != nil {
-				slog.Debug("video surface unavailable", "error", err)
-			}
-		}
+	surface, picture, err := a.createSurface(presentation, engine, controller)
+	if err != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		_ = controller.Close(ctx)
+		cancel()
+
+		return nil, err
 	}
 
 	a.mu.Lock()
 	a.engine = engine
 	a.controller = controller
 	a.surface = surface
+	a.picture = picture
 	a.mu.Unlock()
 
 	if surface != nil {
@@ -438,7 +456,14 @@ func (a *App) playRequest(
 		}
 
 		slog.Warn("native playback unavailable", "error", err)
-		a.failWatch(playbackUnavailableMessage)
+		switch {
+		case errors.Is(err, video.ErrUnsupported):
+			a.failWatch(presentationUnavailableMessage)
+		case errors.Is(err, video.ErrPresentation):
+			a.failWatch(presentationStartMessage)
+		default:
+			a.failWatch(playbackUnavailableMessage)
+		}
 
 		return
 	}
@@ -507,9 +532,17 @@ func (a *App) selectWatchChannel(key string) {
 // playerSnapshot receives controller state off the UI thread.
 func (a *App) playerSnapshot(snapshot player.Snapshot) {
 	a.mu.Lock()
+	previousGeneration := a.media.snapshot.Generation
 	a.media.snapshot = snapshot
 	a.mu.Unlock()
 
+	if snapshot.Generation != previousGeneration {
+		// A new episode must not show the previous channel's held bitmap while
+		// its first frame decodes. Queue the clear before the page rebuild.
+		a.publish(a.resetPicture)
+	}
+
+	a.resizeRender(snapshot)
 	a.logPlaybackAudio(snapshot)
 	a.publishWatch()
 	a.markPlayingRecent(snapshot)
@@ -957,13 +990,16 @@ func (a *App) detachPiPSurface() {
 	}
 }
 
-// watchSurfaceErrors reports renderer failures without crashing the app.
+// watchSurfaceErrors reports renderer failures without crashing the app. The
+// broken surface is closed on the UI thread so Retry builds a fresh session
+// instead of reusing one that can no longer present video.
 func (a *App) watchSurfaceErrors(surface video.Surface) {
 	for err := range surface.Errors() {
 		if err == nil {
 			continue
 		}
 		slog.Error("video renderer stopped", "error", err)
+		a.publish(func() { a.shutdownPlayback() })
 		a.failWatch("The video renderer stopped. Retry the channel.")
 	}
 }
@@ -1075,11 +1111,13 @@ func (a *App) fullscreenHandler() {
 	a.toggleFullscreen()
 }
 
-// shutdownPlayback closes the surface before the engine, as required.
+// shutdownPlayback closes the surface before the engine, as required. It runs
+// on the UI thread.
 func (a *App) shutdownPlayback() {
 	a.mu.Lock()
-	surface, controller, engine := a.surface, a.controller, a.engine
+	surface, controller, engine, picture := a.surface, a.controller, a.engine, a.picture
 	a.surface, a.controller, a.engine = nil, nil, nil
+	a.picture = nil
 	a.pipDispatcher = nil
 	a.media.attached = false
 	a.media.pipAttached = false
@@ -1088,6 +1126,12 @@ func (a *App) shutdownPlayback() {
 	if surface != nil {
 		surface.Close()
 	}
+	// The bitmap stays valid until the surface stops publishing. Clear both
+	// pages afterwards so a stopped session cannot retain a stale picture.
+	if picture != nil {
+		a.clearPictures()
+	}
+
 	if controller != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		if err := controller.Close(ctx); err != nil {

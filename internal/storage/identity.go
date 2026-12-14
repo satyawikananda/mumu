@@ -6,7 +6,10 @@ import (
 	"fmt"
 	"net/url"
 	"path/filepath"
+	"runtime"
 	"strings"
+
+	"mumu/internal/localpath"
 )
 
 const (
@@ -129,7 +132,7 @@ func httpIdentity(location string) (identity, normalized string, err error) {
 }
 
 func localIdentity(location string) (identity, normalized string, err error) {
-	if strings.HasPrefix(location, "file://") {
+	if strings.HasPrefix(strings.ToLower(location), "file://") {
 		parsed, parseErr := url.Parse(location)
 		if parseErr != nil {
 			return "", "", fmt.Errorf("%w: source path is invalid", ErrInvalid)
@@ -137,7 +140,7 @@ func localIdentity(location string) (identity, normalized string, err error) {
 		if parsed.User != nil {
 			return "", "", ErrCredentialsUnsupported
 		}
-		location = parsed.Path
+		location = localpath.FromFileURL(parsed, runtime.GOOS)
 	}
 
 	absolute, err := filepath.Abs(location)

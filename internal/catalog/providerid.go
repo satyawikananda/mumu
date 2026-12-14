@@ -6,7 +6,10 @@ import (
 	"fmt"
 	"net/url"
 	"path/filepath"
+	"runtime"
 	"strings"
+
+	"mumu/internal/localpath"
 )
 
 const (
@@ -79,7 +82,7 @@ func CanonicalStreamURL(raw string) (string, error) {
 				return "", invalid("url", CodeCredentials, ErrCredentials, "file URL embeds credentials")
 			}
 
-			return canonicalPath(parsed.Path)
+			return canonicalPath(FileURLPath(parsed))
 		default:
 			return "", invalid(
 				"url",
@@ -91,6 +94,17 @@ func CanonicalStreamURL(raw string) (string, error) {
 	}
 
 	return canonicalPath(raw)
+}
+
+// FileURLPath converts a parsed file URL to a host filesystem path. Windows
+// drive URLs use /C:/path and UNC URLs use a host, so both need conversion
+// before filepath.Abs sees them.
+func FileURLPath(location *url.URL) string {
+	return fileURLPath(location, runtime.GOOS)
+}
+
+func fileURLPath(location *url.URL, goos string) string {
+	return localpath.FromFileURL(location, goos)
 }
 
 func canonicalPath(path string) (string, error) {

@@ -31,6 +31,8 @@ Start here for the product and engineering documentation.
 ## Release
 
 - [macOS packaging](release/macos.md)
+- [Windows packaging](release/windows.md)
+- [Linux packaging](release/linux.md)
 - [Testing and release](release/testing.md)
 
 The visual contract is in [`DESIGN.md`](../DESIGN.md). Engineering rules and

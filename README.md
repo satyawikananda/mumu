@@ -162,9 +162,10 @@ Use `MUMU_MPV_LIBRARY` for `go run` and `go test`: the Go command removes
 and reports the missing runtime when you press Play.
 
 See the [contribution guide](CONTRIBUTING.MD) for development checks and PR
-workflow, [testing](docs/release/testing.md) for native QA, and
+workflow, [testing](docs/release/testing.md) for native QA,
 [macOS packaging](docs/release/macos.md) to build the app and DMG with
-`make package`. Module boundaries are documented in the
+`make package`, and [Linux packaging](docs/release/linux.md) for the candidate
+DEB, RPM, tarball and PKGBUILD. Module boundaries are documented in the
 [architecture overview](docs/architecture/README.md).
 
 ## Further reading

@@ -2,15 +2,16 @@
 
 Status: the app bundles its own LGPL libmpv runtime, builds reproducibly on
 Apple Silicon, and is distributed unsigned through GitHub Releases. Signing and
-notarization are out of scope for v0.1. Testing and the release checklist are in
-[testing](testing.md).
+notarization are out of scope for v0.2. Testing and the release checklist are in
+[testing](testing.md). The Windows x64 candidate is documented separately in
+[windows packaging](windows.md); it does not change the macOS bundle.
 
 ## Requirements
 
 - macOS 13 or later on Apple Silicon (arm64). The Go binary carries a 13.0
   minimum; the bundled runtime is built for 12.0 or later, so the app minimum
   is 13.0.
-- Intel Macs are not supported in v0.1. Other targets compile the libmpv stub
+- Intel Macs are not supported in v0.2. Other targets compile the libmpv stub
   and are not release artifacts.
 
 ## What ships
@@ -106,7 +107,7 @@ Run it against an existing build:
 ```sh
 ./packaging/macos/verify-app.sh \
   build/darwin-arm64/Mumu.app \
-  build/darwin-arm64/mumu-0.1.0-arm64.dmg
+  build/darwin-arm64/mumu-0.2.0-arm64.dmg
 ```
 
 `mygo build` obtains `libSqlitecore.dylib` for the build host from the pinned
@@ -117,28 +118,36 @@ code.
 
 ## Release assets
 
-A tag `v*` runs `.github/workflows/release.yml` on `macos-15` (arm64, free for
-public repositories). It builds the runtime, packages the app, verifies it, and
-uploads a draft release:
+A tag `v*` runs `.github/workflows/release.yml`. It checks the tag and creates
+the draft first, builds macOS arm64 on `macos-latest` and Windows amd64 through
+the reusable `windows.yml`, then uploads once from a single publish job. A
+published release is never overwritten; a rerun only accepts a draft.
+
+Assets:
 
 - `mumu-<version>-arm64.dmg`
 - `mumu-libmpv-<version>-arm64.tar.gz`
 - `mumu-libmpv-<version>-arm64-src.tar.gz` (pinned upstream sources, build script and flags)
-- `SHA256SUMS`
-- `latest.json`
+- `mumu-setup-<version>-amd64.exe`
+- `mumu-<version>-windows-amd64-portable.zip`
+- `mumu-libmpv-<version>-windows-amd64.tar.gz`
+- `mumu-libmpv-<version>-windows-amd64-src.tar.gz`
+- `install.ps1`
+- `SHA256SUMS` (both platforms, one file)
+- `latest.json` (macOS landing-page metadata)
 - `THIRD_PARTY_NOTICES.md`
 
 `latest.json` is for the landing page:
 
 ```json
 {
-  "version": "0.1.0",
+  "version": "0.2.0",
   "arch": "arm64",
   "minimumSystemVersion": "13.0",
   "signed": false,
-  "dmg": "https://github.com/satyawikananda/mumu/releases/download/v0.1.0/mumu-0.1.0-arm64.dmg",
+  "dmg": "https://github.com/satyawikananda/mumu/releases/download/v0.2.0/mumu-0.2.0-arm64.dmg",
   "sha256": "<dmg sha256>",
-  "notes": "https://github.com/satyawikananda/mumu/releases/tag/v0.1.0"
+  "notes": "https://github.com/satyawikananda/mumu/releases/tag/v0.2.0"
 }
 ```
 
@@ -148,14 +157,14 @@ A suffix marks a prerelease, and CI creates the draft with `--prerelease`:
 
 | Tag | Meaning |
 | --- | --- |
-| `v0.1.0-alpha.1` | First alpha, blockers fixed, full QA matrix still open |
-| `v0.1.0-rc.1` | Release candidate, matrix expected to be complete |
-| `v0.1.0` | Stable |
+| `v0.2.0-alpha.1` | First alpha, blockers fixed, full QA matrix still open |
+| `v0.2.0-rc.1` | Release candidate, matrix expected to be complete |
+| `v0.2.0` | Stable |
 
-`mygo.json` keeps the bundle version (`0.1.0`), because macOS reads
+`mygo.json` keeps the bundle version (`0.2.0`), because macOS reads
 `CFBundleShortVersionString` as period-separated integers. The tag carries the
 suffix instead, and asset names keep the bundle version:
-`mumu-0.1.0-arm64.dmg` inside the `v0.1.0-alpha.1` release.
+`mumu-0.2.0-arm64.dmg` inside the `v0.2.0-alpha.1` release.
 
 `latest.json` from a prerelease must **not** be published to the landing page as
 the current download: it points at a release the maintainer has not accepted as
@@ -179,7 +188,7 @@ macOS applies its normal Gatekeeper checks on first launch.
 
 ## Unsigned distribution
 
-There is no Developer ID and no notarization for v0.1. Ad-hoc signing is still
+There is no Developer ID and no notarization for v0.2. Ad-hoc signing is still
 required on Apple Silicon and happens automatically.
 
 A DMG downloaded through a browser carries `com.apple.quarantine`. On first

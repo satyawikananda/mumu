@@ -3,6 +3,26 @@
 All notable changes to Mumu TV are recorded here. Versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- Experimental Windows and Linux software video presentation behind the
+  `mumu_swpresent` build tag. Default builds still refuse Play until the target
+  playback evidence is recorded.
+- Windows x64 candidate packaging: pinned LGPL libmpv runtime, NSIS installer,
+  portable archive, downloadable `install.ps1`, PE/import-closure verification,
+  `--diagnostics` and a clean-install smoke path. The candidate is not published
+  until the Windows playback and native QA gates pass.
+- Linux x64 candidate packaging: DEB, RPM, tarball with `install.sh`, and
+  PKGBUILD from a pinned Ubuntu 22.04 LGPL runtime, `tools/linpackage` for ELF,
+  SONAME, glibc and dependency closure checks, `--diagnostics` runtime-manifest
+  reporting, and a container install/upgrade/uninstall matrix. The candidate is
+  not published until the Linux playback and desktop QA gates pass.
+- `--diagnostics` verifies the size and SHA-256 of every file pinned by
+  `libmpv/runtime.json` on Linux and Windows, so a truncated or tampered runtime
+  is reported instead of surfacing as a loader failure.
+
 ## [0.1.0]
 
 Mumu TV's first release targets Apple Silicon Macs running macOS 13 or later.

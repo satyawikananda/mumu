@@ -46,6 +46,9 @@ type PiP struct {
 	lastActivity    time.Time
 	activityPending bool
 	wasHovered      bool
+	pointerX        float32
+	pointerY        float32
+	pointerKnown    bool
 
 	// OnReturn moves the video back to the main window.
 	OnReturn func()
@@ -57,12 +60,22 @@ type PiP struct {
 	OnTogglePause func()
 	// OnRetry reloads the active channel after a terminal failure.
 	OnRetry func()
+
+	// picture is the software-rendered frame the app shows instead of a
+	// native video surface, nil when the platform presents the video itself.
+	picture *ui.Bitmap
 }
 
 // NewPiP returns an empty mini player with its chrome showing.
 func NewPiP() *PiP {
 	return &PiP{chromeVisible: true}
 }
+
+// SetPicture gives the mini player a software-rendered frame to draw under
+// the chrome, and nil takes it away. A native video surface still shows its
+// own picture; this path exists for platforms that render frames into a
+// bitmap. Call it on the MyGo main thread.
+func (p *PiP) SetPicture(picture *ui.Bitmap) { p.picture = picture }
 
 // SetState shows state.
 func (p *PiP) SetState(state PiPState) {
@@ -117,7 +130,7 @@ func (p *PiP) View(c *ui.Context, _ *ui.Theme) {
 		canvas := ui.Box(c).Absolute().Fill().Background(ui.Transparent).
 			DragWindow().ObserveInput(func(ev ui.InputEvent) {
 			switch ev.Kind {
-			case ui.InputPointerUp, ui.InputPointerMove, ui.InputKeyDown:
+			case ui.InputPointerDown, ui.InputPointerUp, ui.InputPointerMove, ui.InputKeyDown:
 				p.activityPending = true
 			}
 		})
@@ -127,6 +140,24 @@ func (p *PiP) View(c *ui.Context, _ *ui.Theme) {
 		} else {
 			p.wasHovered = hovered
 		}
+		// The canvas spans the window, so reading its position hears moves
+		// over the chrome too. The native AppKit monitor is unavailable on
+		// other platforms; this keeps the idle deadline portable.
+		if x, y, over := canvas.PointerPosition(); over {
+			if !p.pointerKnown || x != p.pointerX || y != p.pointerY {
+				if p.NoteActivity(c.Now()) {
+					// The frame that reveals the chrome must also start its
+					// next idle deadline; trackIdle already ran for this
+					// build.
+					c.After(pipIdleDelay)
+				}
+			}
+			p.pointerX, p.pointerY, p.pointerKnown = x, y, true
+		} else {
+			p.pointerKnown = false
+		}
+
+		p.pictureLayer(c)
 
 		if p.detached() {
 			// No frame to show: paint the stage rather than the desktop.
@@ -158,15 +189,18 @@ func (p *PiP) View(c *ui.Context, _ *ui.Theme) {
 // Esc closes and stops, P returns, Space pauses, M mutes, and R retries a
 // terminal failure.
 func (p *PiP) shortcuts(c *ui.Context) {
-	c.OnShortcut(0, ui.KeyEscape, p.close)
-	c.OnShortcut(0, ui.KeyP, p.returnToWindow)
-	c.OnShortcut(0, ui.KeySpace, p.togglePause)
-	c.OnShortcut(0, ui.KeyM, func() {
+	// PiP is built inside the shell's Themed wrapper, so these are window
+	// commands, not commands of one focus subtree. P must return to Watch
+	// even when no control in the floating window has the focus.
+	c.OnWindowShortcut(0, ui.KeyEscape, p.close)
+	c.OnWindowShortcut(0, ui.KeyP, p.returnToWindow)
+	c.OnWindowShortcut(0, ui.KeySpace, p.togglePause)
+	c.OnWindowShortcut(0, ui.KeyM, func() {
 		if p.OnToggleMute != nil {
 			p.OnToggleMute()
 		}
 	})
-	c.OnShortcut(0, ui.KeyR, p.retry)
+	c.OnWindowShortcut(0, ui.KeyR, p.retry)
 }
 
 // CanRetry reports whether a failed attempt is waiting for the viewer: a
@@ -198,6 +232,17 @@ func (p *PiP) retry() {
 
 // detached reports that the surface has no picture, so the stage must paint.
 func (p *PiP) detached() bool { return p.CanRetry() }
+
+// pictureLayer paints a software-rendered frame across the floating window.
+// It sits under the dim, the chrome and the state cards, and takes no input,
+// so the transparent canvas keeps the drag and the press.
+func (p *PiP) pictureLayer(c *ui.Context) {
+	if p.picture == nil || p.detached() {
+		return
+	}
+
+	ui.Image(c, p.picture).Absolute().Fill().Fit(ui.Contain).IgnoreInput(true)
+}
 
 // pinned reports states that keep the chrome up regardless of the idle timer.
 func (p *PiP) pinned() bool {
@@ -348,7 +393,8 @@ func (p *PiP) muteControl(c *ui.Context, vt *ui.Theme, metrics pipMetrics) {
 // returnControl hands the session back to the main window.
 func (p *PiP) returnControl(c *ui.Context, metrics pipMetrics) {
 	mediaIconButton(c, mediaAction{
-		Key: "pip-return", Label: "Return to window", Icon: icons().monitor,
+		Key: "pip-return", Label: "Return to window",
+		Tooltip: "Return to window (P)", Icon: icons().monitor,
 		Size: metrics.icon, OnClick: p.OnReturn,
 	})
 }

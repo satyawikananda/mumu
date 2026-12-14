@@ -1,0 +1,249 @@
+name: Linux package
+
+# Builds the pinned LGPL runtime on Ubuntu 22.04, packages the default and
+# mumu_swpresent Linux amd64 stages, verifies the ELF closure and runtime
+# manifest, and installs each package in a clean container.
+#
+# The default build still refuses Play: it is a packaging candidate, not a
+# published Linux release. The mumu_swpresent variant is QA-only until the
+# Ubuntu 24.04 presentation evidence is recorded and the tag is promoted.
+
+on:
+  pull_request:
+    paths:
+      - 'cmd/**'
+      - 'internal/**'
+      - 'packaging/linux/**'
+      - 'packaging/qa/**'
+      - 'tools/linpackage/**'
+      - 'mygo.json'
+      - 'go.mod'
+      - 'go.sum'
+      - 'resources/**'
+      - '.github/workflows/linux.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'cmd/**'
+      - 'internal/**'
+      - 'packaging/linux/**'
+      - 'packaging/qa/**'
+      - 'tools/linpackage/**'
+      - 'mygo.json'
+      - 'go.mod'
+      - 'go.sum'
+      - 'resources/**'
+      - '.github/workflows/linux.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linux-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  runtime:
+    name: runtime (linux/amd64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/cache@v6
+        id: runtime
+        with:
+          path: build/linux-runtime
+          key: linux-runtime-${{ hashFiles('packaging/linux/builder.json', 'packaging/linux/build-lgpl-runtime.sh', 'packaging/linux/stage_runtime.py', 'packaging/macos/mpv-runtime.json') }}
+
+      - name: Build the pinned runtime
+        if: steps.runtime.outputs.cache-hit != 'true'
+        run: bash packaging/linux/build-lgpl-runtime.sh
+
+      - name: Save the runtime cache
+        if: success() && steps.runtime.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: build/linux-runtime
+          key: linux-runtime-${{ hashFiles('packaging/linux/builder.json', 'packaging/linux/build-lgpl-runtime.sh', 'packaging/linux/stage_runtime.py', 'packaging/macos/mpv-runtime.json') }}
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: linux-runtime
+          path: build/linux-runtime
+          if-no-files-found: error
+
+  package:
+    name: package (${{ matrix.variant }})
+    needs: runtime
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - variant: default
+            out: build
+            tags: ''
+          - variant: swpresent
+            out: build/swpresent
+            tags: mumu_swpresent
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - uses: actions/download-artifact@v6
+        with:
+          name: linux-runtime
+          path: build/linux-runtime
+
+      - name: Package and verify
+        env:
+          MUMU_LINUX_OUT: ${{ matrix.out }}
+          MUMU_LINUX_TAGS: ${{ matrix.tags }}
+        run: bash packaging/linux/package.sh
+
+      - name: Build a synthetic previous version
+        if: matrix.variant == 'default'
+        run: |
+          set -euo pipefail
+          cp mygo.json /tmp/mygo.json.bak
+          trap 'cp /tmp/mygo.json.bak mygo.json' EXIT
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          path = Path("mygo.json")
+          data = json.loads(path.read_text())
+          data["version"] = "0.0.9"
+          path.write_text(json.dumps(data, indent=2) + "\n")
+          PY
+          go tool mygo build -platform linux/amd64 -o build-prev
+          trap - EXIT
+          cp /tmp/mygo.json.bak mygo.json
+
+      - name: Stage the container test tree
+        run: |
+          set -euo pipefail
+          mkdir -p build/linux-test
+          cp -a "${{ matrix.out }}/linux-amd64/." build/linux-test/
+          find build/linux-test -maxdepth 1 -name 'mumu-libmpv-*' -delete
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: linux-${{ matrix.variant }}
+          path: build/linux-test
+          if-no-files-found: error
+
+      - name: Upload the previous stage
+        if: matrix.variant == 'default'
+        uses: actions/upload-artifact@v6
+        with:
+          name: linux-previous
+          path: build-prev/linux-amd64
+          if-no-files-found: error
+
+  containers:
+    name: install (${{ matrix.name }})
+    needs: package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: ubuntu-22.04-deb
+            mode: deb
+            image: ubuntu:22.04@sha256:b000e69a50ff940390233025e7a337fb8469b509e2334fa4d018ac30f3e18cdb
+          - name: ubuntu-24.04-deb
+            mode: deb
+            image: ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391
+          - name: debian-12-deb
+            mode: deb
+            image: debian:12@sha256:1d04200c2ece1d4d75a2a6f8e11ebce7d86a2ae28b34bb2c9cbb3ee9f4953e75
+          - name: fedora-43-rpm
+            mode: rpm
+            image: fedora:43@sha256:f01112b9a1f1d0504ad962d9adfa401425033f8ab067e0a821904ebdde5b8ca5
+          - name: arch-pkgbuild
+            mode: arch
+            image: archlinux:base-devel@sha256:4ae23828f35c51930f5c86bb48832100e371907cd9762bd1a1ff5dcee6dae062
+          - name: ubuntu-22.04-tar
+            mode: tar
+            image: ubuntu:22.04@sha256:b000e69a50ff940390233025e7a337fb8469b509e2334fa4d018ac30f3e18cdb
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v6
+        with:
+          name: linux-default
+          path: build/linux-amd64
+
+      - uses: actions/download-artifact@v6
+        with:
+          name: linux-previous
+          path: build-prev/linux-amd64
+
+      - name: Install, upgrade and uninstall
+        env:
+          MUMU_TEST_IMAGE: ${{ matrix.image }}
+        run: |
+          bash packaging/linux/test-install.sh "${{ matrix.mode }}" \
+            build/linux-amd64 build-prev/linux-amd64
+
+  native:
+    name: native runtime tests
+    needs: runtime
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - uses: actions/download-artifact@v6
+        with:
+          name: linux-runtime
+          path: build/linux-runtime
+
+      - name: Install the runtime's system libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2t64 libpulse0 libssl3t64 libfontconfig1
+
+      - name: Unit and verifier tests
+        run: |
+          go test ./internal/elfimage ./internal/linpackage ./internal/diagnostics
+          go vet ./internal/elfimage ./internal/linpackage ./tools/linpackage
+          out="$(gofmt -l ./internal/elfimage ./internal/linpackage ./tools/linpackage)"
+          if [ -n "$out" ]; then
+            echo "gofmt needed:"
+            echo "$out"
+            exit 1
+          fi
+
+      - name: Loader, ABI, header and render evidence
+        env:
+          MUMU_MPV_LIBRARY: ${{ github.workspace }}/build/linux-runtime/lib
+          MUMU_MPV_INCLUDE: ${{ github.workspace }}/build/linux-runtime/include
+        run: |
+          test -d "$MUMU_MPV_LIBRARY"
+          test -f "$MUMU_MPV_INCLUDE/mpv/client.h"
+          export LD_LIBRARY_PATH="$MUMU_MPV_LIBRARY"
+          bash packaging/qa/test-headless.sh
+
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: linux-native-evidence
+          path: |
+            build/native-evidence
+            build/linux-runtime/lib/runtime.json
+            build/linux-runtime/source-manifest.json
+          if-no-files-found: warn

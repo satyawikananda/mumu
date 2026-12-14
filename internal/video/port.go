@@ -7,11 +7,40 @@ import (
 	"mumu/internal/player"
 )
 
+// Mode reports how this build can present video.
+type Mode uint8
+
+const (
+	// ModeUnsupported reports a build without a video presentation path.
+	ModeUnsupported Mode = iota
+	// ModeNative reports a build with a retained native video surface.
+	ModeNative
+	// ModeSoftware reports a build that publishes decoded RGBA frames into a
+	// UI bitmap.
+	ModeSoftware
+)
+
+// String returns a stable label for logs and tests.
+func (m Mode) String() string {
+	switch m {
+	case ModeNative:
+		return "native"
+	case ModeSoftware:
+		return "software"
+	default:
+		return "unsupported"
+	}
+}
+
 // Surface errors.
 var (
-	// ErrUnsupported reports a platform without a native video surface.
-	ErrUnsupported = errors.New("video: native video surface is unsupported on this platform")
-	// ErrNotMainThread reports a surface call from another goroutine. AppKit
+	// ErrUnsupported reports a platform without a video presentation path.
+	ErrUnsupported = errors.New("video: video presentation is unsupported on this platform")
+	// ErrPresentation reports that the selected presentation path could not
+	// start. The caller must treat the session as failed instead of playing
+	// audio without a picture.
+	ErrPresentation = errors.New("video: presentation could not start")
+	// ErrNotMainThread reports a surface call from another goroutine. Native
 	// widget work must run on the main thread.
 	ErrNotMainThread = errors.New("video: native surface must be used from the main thread")
 	// ErrClosed reports use after Close.
@@ -32,54 +61,55 @@ type Rect struct {
 	X, Y, W, H float32
 }
 
-// Surface presents one player session's video inside a native window.
+// Surface presents one player session's video.
 //
-// A Surface owns the retained native view and the single render thread that
-// draws the player's frames. It is not a second player: the same engine, stream
-// and decoder keep running, so a future PiP presentation can reuse it.
+// A build provides at most one implementation: a retained native view or a UI
+// bitmap. It is not a second player: the same engine, stream and decoder keep
+// running, so Watch and PiP reuse the same surface and session.
 //
-// Threading contract: New, Attach, Detach, SetFrame and Close must run on the
-// main thread, because they touch native widgets. Errors reports renderer
-// failures from the render thread and closes when the render thread stops.
-// Close is idempotent and must run before the player engine closes, otherwise
-// the render context is freed too late.
+// Threading contract: New, Attach, Detach, SetFrame, SyncDrawable and Close
+// must run on the main thread. Errors reports renderer failures from the
+// render thread and closes when the render thread stops. Close is idempotent
+// and must run before the player engine closes, otherwise the render context
+// is freed too late.
 type Surface interface {
-	// Attach moves the retained view into window and applies frame. The window
-	// is the native handle of an NSWindow; frame is in window DIPs. Attach
-	// clears and rebinds the drawable, so it is safe on a re-shown window and
-	// after Detach: it reuses the same view, context and render context.
+	// Attach makes the surface visible in window and applies frame. The window
+	// is a native window handle; a bitmap surface ignores it because the UI
+	// page owns layout. frame is in window DIPs. A native surface clears and
+	// rebinds the drawable, so Attach is safe on a re-shown window and after
+	// Detach: it reuses the same view, context and render context.
 	Attach(window uintptr, frame Rect) error
-	// Detach removes the retained view from its window but keeps the surface,
-	// its OpenGL context, its render context and the render thread alive, so a
-	// later Attach resumes without a stream reload or a new render context.
-	// The drawable size becomes zero and the render thread skips frames while
-	// detached. Detach is idempotent, and a no-op before the first Attach.
+	// Detach stops presentation but keeps the surface, its render context and
+	// the playback session alive, so a later Attach resumes without a stream
+	// reload or a new render context. A native drawable becomes zero-sized and
+	// skips frames; a bitmap stops publishing. Detach is idempotent, and a
+	// no-op before the first Attach.
 	Detach() error
-	// SetFrame resizes the attached view; the drawable is updated immediately.
-	// It returns ErrNotAttached before Attach or while detached, and does not
-	// change the frame that a later Attach applies.
+	// SetFrame resizes the attached presentation. A native surface updates its
+	// drawable immediately; a bitmap surface is a no-op because the UI fits
+	// the bitmap into the page. It returns ErrNotAttached before Attach or
+	// while detached where the implementation has a native drawable.
 	SetFrame(frame Rect) error
-	// Size returns the current drawable size in backing pixels, not DIPs. A
-	// detached surface reports 0, 0.
+	// Size returns the current render size in pixels. A detached native
+	// surface reports 0, 0; a bitmap surface keeps its render size.
 	Size() (width, height int)
 	// NativeViewHandle returns the platform view that shows the frames, an
-	// NSView on macOS, or 0 on a platform without a native adapter or after
-	// Close. A UI host shows that view as a native element (ui.NativeView), so
-	// MyGo draws its chrome above live video instead of the view covering it.
-	// Main thread only. The caller must not release the handle: the surface
-	// owns it until Close.
+	// NSView on macOS, or 0 for a bitmap surface, a platform without a native
+	// adapter, or after Close. A UI host shows that view as a native element
+	// (ui.NativeView), so MyGo draws its chrome above live video instead of the
+	// view covering it. Main thread only. The caller must not release the
+	// handle: the surface owns it until Close.
 	NativeViewHandle() uintptr
-	// SyncDrawable reads the hosted view's current bounds, refreshes the
-	// drawable size and asks the render thread for one redraw. A host that lays
-	// the view out itself calls it after a resize, a scale change or a move
-	// between windows, because Attach is not the one applying frames then.
-	// It is a no-op size-wise while the view is out of a window and returns
-	// ErrClosed after Close.
+	// SyncDrawable reads a hosted native view's current bounds, refreshes the
+	// drawable size and asks the render thread for one redraw. A bitmap surface
+	// is a no-op. A host that lays the view out itself calls it after a resize,
+	// a scale change or a move between windows, because Attach is not the one
+	// applying frames then. It returns ErrClosed after Close.
 	SyncDrawable() error
 	// Errors reports renderer failures. It closes when the render thread stops.
 	Errors() <-chan error
-	// Close stops the render thread, then releases the native view and
-	// context. It is idempotent and must run on the main thread.
+	// Close stops the render thread and releases the presentation resources. It
+	// is idempotent and must run on the main thread.
 	Close()
 }
 
@@ -92,11 +122,19 @@ func New(renderer player.Renderer) (Surface, error) {
 	return newSurface(renderer)
 }
 
-// Supported reports whether this build carries a native video surface. Callers
-// use it to choose the engine's video output before creating the engine,
-// because "libmpv" is only meaningful with a drawable.
-func Supported() bool {
-	return surfaceSupported
+// Available reports how this build can present video. Callers use it to choose
+// the engine's video output before creating the engine, because "libmpv" is
+// only meaningful with a presentation path.
+func Available() Mode {
+	return availableMode()
+}
+
+// RenderSizer is implemented by a surface whose render size follows the
+// decoded source instead of a native window box.
+type RenderSizer interface {
+	// SetRenderSize changes the render size. Implementations clamp the size to
+	// their configured limits and are idempotent for an unchanged size.
+	SetRenderSize(width, height int) error
 }
 
 // Fit returns the largest rectangle of the given aspect ratio centred in area.

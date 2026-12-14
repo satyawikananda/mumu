@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	myui "github.com/egoist/mygo/ui"
 
 	"mumu/internal/library"
 	"mumu/internal/player"
@@ -85,9 +86,12 @@ type App struct {
 	engine        player.Engine
 	controller    *player.Controller
 	surface       video.Surface
-	presentation  video.Presentation
-	mainFrame     video.Rect
-	media         mediaState
+	// picture is the one bitmap a software surface publishes into. It is nil
+	// on the native path.
+	picture      *myui.Bitmap
+	presentation video.Presentation
+	mainFrame    video.Rect
+	media        mediaState
 
 	// openMu serializes engine, controller and surface creation, which happen
 	// on the first Play rather than at launch.
@@ -102,6 +106,10 @@ type App struct {
 	// quit requests application shutdown. Tests replace it to count calls
 	// without an event loop.
 	quit func()
+	// nativeTheme applies the appearance to MyGo's native chrome. It is set
+	// once Run owns the event loop; tests call the preference paths without
+	// one and leave it nil.
+	nativeTheme func(ui.ThemeMode)
 
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -119,7 +127,7 @@ func New() *App {
 	a := &App{
 		shell:          ui.NewShell(),
 		presentation:   video.PresentationMain,
-		newEngine:      newPlaybackEngine,
+		newEngine:      newWatchEngine,
 		quit:           mygo.App.Quit,
 		ctx:            ctx,
 		cancel:         cancel,
@@ -141,6 +149,8 @@ func New() *App {
 
 // Run opens the main window and blocks until the app quits.
 func (a *App) Run() error {
+	a.nativeTheme = applyMyGoTheme
+
 	// Stop runs on the main thread before exit.
 	mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) { a.Stop() })
 	mygo.App.WhenReady(func() {

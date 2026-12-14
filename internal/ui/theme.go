@@ -2,8 +2,10 @@ package ui
 
 import "github.com/egoist/mygo/ui"
 
-// WindowBackground is the color behind the first frame.
-func WindowBackground() string { return "#0A0A0C" }
+// WindowBackground is the color behind the first frame. It follows the native
+// appearance MyGo applies, so a light window does not flash dark while it
+// paints its first frame.
+func WindowBackground() string { return "light-dark(#F7F7F8, #0A0A0C)" }
 
 // ThemeMode chooses the app's appearance.
 type ThemeMode int
@@ -13,7 +15,7 @@ const (
 	ThemeDark ThemeMode = iota + 1
 	// ThemeLight uses the light palette.
 	ThemeLight
-	// ThemeSystem follows the macOS appearance.
+	// ThemeSystem follows the desktop appearance.
 	ThemeSystem
 )
 

@@ -61,9 +61,11 @@ Watch (full window, video underneath MyGo's surface)
   picture and restores it in the frame that brings the chrome back. Buttons and
   the chevron keep their own cursor. There is no global `NSCursor.hide`, so
   leaving Watch or losing focus cannot leave an invisible pointer behind.
-- Activity is event-driven: a local `NSEvent` monitor reports real input, the
-  page stores the last activity time and `c.After` wakes it at the deadline. No
-  pointer polling and no frame per mouse move beyond MyGo's tracked pointer.
+- Activity is event-driven: Watch reads MyGo's tracked pointer position and
+  page input, and macOS adds a local `NSEvent` monitor for input outside the
+  page's hit tree. The page stores the last activity time and `c.After` wakes it
+  at the deadline. No pointer polling and no frame per mouse move beyond MyGo's
+  tracked pointer.
 
 ## Surface visibility
 
@@ -90,6 +92,21 @@ why it runs there.
 - Leaving Watch detaches the view; returning re-attaches it without a stream
   reload. Moving the view to PiP clears the main-window attachment flag, so the
   navigation path cannot knock the floating player's drawable out.
+
+## Platforms without a native surface
+
+Default `windows/amd64` and `linux/amd64` builds carry the libmpv engine for
+headless tests but no video presentation. A Play request is refused before any
+stream is loaded, and Watch shows a `WatchError` that names the missing video
+presentation. It does not start audio, show a playing state, enter PiP or record
+the channel as watched. Retry cannot turn headless support into a player
+window; the message is a product limitation, not a missing runtime.
+
+Windows/amd64 defaults to the software bitmap path: Watch draws the one bitmap
+with `Fit(Contain)` under its chrome and PiP reuses it. Linux/amd64 keeps the
+same path behind `mumu_swpresent`. The path has not been run on a Windows or
+Linux desktop yet, so this is code behavior rather than target evidence. The
+table below describes the macOS native presentation path.
 
 ## State mapping
 
@@ -222,8 +239,10 @@ Automated:
   `TestWatchBackReplaysPreviousChannel`.
 - `go test -race ./...`, `go vet ./...` and `go tool mygo vet .` pass locally;
   golangci-lint runs in CI, because it is not installed on the QA machine.
-- Cross-builds for linux/amd64 and darwin/amd64 stay green without the native
-  adapter.
+- Cross-builds for darwin/arm64, linux/amd64, windows/amd64 and the
+  darwin/amd64, linux/arm64, windows/arm64 stubs stay green without a native
+  runtime. Windows/Linux headless tests do not stand in for the macOS smoke
+  test, and the flagged software path still needs its own target run.
 
 Native macOS smoke test:
 

@@ -2,6 +2,8 @@ package ui
 
 import (
 	"fmt"
+	"image"
+	"image/color"
 	"strings"
 	"testing"
 	"time"
@@ -780,6 +782,246 @@ func TestWatchDrawerInfiniteScrollResets(t *testing.T) {
 	}
 	if tt.HasText("Channel 20") {
 		t.Fatalf("texts %q, want only the first batch after reopening", tt.Texts())
+	}
+}
+
+// pictureBitmap returns a bitmap of one opaque color, for checking which
+// frame the page paints.
+func pictureBitmap(width, height int, fill color.RGBA) *ui.Bitmap {
+	img := image.NewRGBA(image.Rect(0, 0, width, height))
+	for y := range height {
+		for x := range width {
+			img.SetRGBA(x, y, fill)
+		}
+	}
+
+	return ui.NewBitmap(img)
+}
+
+// pictureGreen is a color the dark chrome and its brand accents never paint,
+// so a window pixel of it can only come from the software picture.
+var pictureGreen = color.RGBA{R: 0, G: 255, B: 0, A: 255}
+
+// pictureBounds returns the window pixels that show the software picture and
+// whether it paints any, including under a scrim or a dim.
+func pictureBounds(img *image.RGBA) (image.Rectangle, bool) {
+	bounds := image.Rectangle{}
+	found := false
+	for y := img.Rect.Min.Y; y < img.Rect.Max.Y; y++ {
+		for x := img.Rect.Min.X; x < img.Rect.Max.X; x++ {
+			p := img.RGBAAt(x, y)
+			if p.G < 140 || p.R > 70 || p.B > 70 {
+				continue
+			}
+			if !found {
+				bounds = image.Rect(x, y, x+1, y+1)
+				found = true
+
+				continue
+			}
+			bounds = bounds.Union(image.Rect(x, y, x+1, y+1))
+		}
+	}
+
+	return bounds, found
+}
+
+// hasPicturePixel reports whether the window shows the software picture
+// anywhere, including under a scrim or a dim.
+func hasPicturePixel(img *image.RGBA) bool {
+	_, found := pictureBounds(img)
+
+	return found
+}
+
+// A software-rendered picture shows under the chrome in the states that
+// have a frame, and only there.
+func TestWatchPictureStates(t *testing.T) {
+	tests := []struct {
+		name  string
+		state WatchState
+		want  bool
+	}{
+		{name: "playing", state: WatchState{Kind: WatchPlaying, Channel: "Metro TV", Live: true}, want: true},
+		{name: "paused", state: WatchState{Kind: WatchPaused, Channel: "Metro TV", Live: true}, want: true},
+		{name: "playing paused flag", state: WatchState{Kind: WatchPlaying, Channel: "Metro TV", Live: true, Paused: true}, want: true},
+		{name: "buffering", state: WatchState{Kind: WatchBuffering, Channel: "Metro TV", Live: true}, want: true},
+		{name: "loading", state: WatchState{Kind: WatchLoading, Channel: "Metro TV"}},
+		{name: "error", state: WatchState{Kind: WatchError, Channel: "Metro TV", Error: "Failed."}},
+		{name: "empty", state: WatchState{Kind: WatchEmpty}},
+		{name: "resume", state: WatchState{Kind: WatchResume, Channel: "Metro TV"}},
+		{name: "stopped", state: WatchState{Kind: WatchStopped, Channel: "Metro TV"}},
+		{name: "pip", state: WatchState{Kind: WatchPlaying, Channel: "Metro TV", PiPActive: true}},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			w := NewWatch()
+			w.SetState(tc.state)
+			w.SetPicture(pictureBitmap(32, 18, pictureGreen))
+
+			tt := watchPage(w, 1280, 720)
+			if got := hasPicturePixel(tt.Image()); got != tc.want {
+				t.Fatalf("picture shown = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+// A picture keeps its aspect ratio instead of stretching: Fit(Contain)
+// centers a portrait frame and leaves the backdrop showing beside it.
+func TestWatchPictureContainFit(t *testing.T) {
+	w := NewWatch()
+	w.SetState(WatchState{Kind: WatchPlaying, Channel: "Metro TV", Live: true})
+	w.SetPicture(pictureBitmap(8, 18, pictureGreen))
+
+	tt := watchPage(w, 1280, 720)
+	bounds, ok := pictureBounds(tt.Image())
+	if !ok {
+		t.Fatal("picture missing")
+	}
+	// 8×18 into 1280×720 keeps its ratio at 40×: 320×720, centered at x 480.
+	if bounds.Min.X != 480 || bounds.Max.X != 800 {
+		t.Fatalf("picture x range = %d..%d, want the centered 480..800", bounds.Min.X, bounds.Max.X)
+	}
+	if bounds.Min.X == 0 || bounds.Max.X == 1280 {
+		t.Fatalf("picture x range = %d..%d, want it narrower than the window", bounds.Min.X, bounds.Max.X)
+	}
+}
+
+// Moving the one surface into the floating window hides the software picture
+// and shows the placeholder; returning draws the same picture again.
+func TestWatchPicturePiPTransition(t *testing.T) {
+	w := NewWatch()
+	w.SetState(WatchState{Kind: WatchPlaying, Channel: "Metro TV", Live: true})
+	w.SetPicture(pictureBitmap(32, 18, pictureGreen))
+
+	tt := watchPage(w, 1280, 720)
+	if !hasPicturePixel(tt.Image()) {
+		t.Fatal("picture missing while the page plays")
+	}
+
+	w.SetState(WatchState{Kind: WatchPlaying, Channel: "Metro TV", Live: true, PiPActive: true})
+	tt.Frame()
+	if hasPicturePixel(tt.Image()) {
+		t.Fatal("picture stayed beside the floating player")
+	}
+	if !tt.HasText("Playing in Picture-in-Picture") {
+		t.Fatalf("texts %q, want the floating placeholder", tt.Texts())
+	}
+
+	w.SetState(WatchState{Kind: WatchPlaying, Channel: "Metro TV", Live: true})
+	tt.Frame()
+	if !hasPicturePixel(tt.Image()) {
+		t.Fatal("picture did not come back with the session")
+	}
+}
+
+// A picture never takes the pointer: the chrome and the stage below it still
+// receive clicks.
+func TestWatchPictureKeepsChromeInput(t *testing.T) {
+	w := NewWatch()
+	w.SetState(WatchState{Kind: WatchPlaying, Channel: "Metro TV", Live: true})
+	w.SetPicture(pictureBitmap(32, 18, pictureGreen))
+	paused := 0
+	w.OnTogglePause = func() { paused++ }
+
+	tt := watchPage(w, 1280, 720)
+
+	// A press on the picture itself is the stage's, so it reveals the
+	// chrome as any other press over the video does. The pointer is placed
+	// before the idle deadline, so only the press, not a move, can reveal it.
+	tt.Move(640, 360)
+	tt.Frame()
+	tt.Advance(watchIdleDelay)
+	if w.ChromeVisible() {
+		t.Fatal("chrome did not hide over the picture")
+	}
+	tt.Press(640, 360)
+	tt.Release(640, 360)
+	tt.Frame()
+	if !w.ChromeVisible() {
+		t.Fatal("a press on the picture did not reach the stage")
+	}
+
+	if err := tt.Click("Pause"); err != nil {
+		t.Fatal(err)
+	}
+	if paused != 1 {
+		t.Fatalf("pause clicked %d times, want 1 with a picture under the chrome", paused)
+	}
+}
+
+// Without a picture the page keeps its stage and its controls, as the native
+// surface path draws the frame itself.
+func TestWatchWithoutPicture(t *testing.T) {
+	w := NewWatch()
+	w.SetState(WatchState{Kind: WatchPlaying, Channel: "Metro TV", Live: true})
+	paused := 0
+	w.OnTogglePause = func() { paused++ }
+
+	tt := watchPage(w, 1280, 720)
+	if hasPicturePixel(tt.Image()) {
+		t.Fatal("a page without a picture painted one")
+	}
+
+	// A later picture can be cleared again without changing the stage.
+	w.SetPicture(pictureBitmap(32, 18, pictureGreen))
+	tt.Frame()
+	if !hasPicturePixel(tt.Image()) {
+		t.Fatal("a set picture did not show")
+	}
+	w.SetPicture(nil)
+	tt.Frame()
+	if hasPicturePixel(tt.Image()) {
+		t.Fatal("a nil picture kept painting the old frame")
+	}
+
+	if err := tt.Click("Pause"); err != nil {
+		t.Fatal(err)
+	}
+	if paused != 1 {
+		t.Fatalf("pause clicked %d times, want 1", paused)
+	}
+}
+
+// The picture must not move the box the app places a native surface over.
+func TestWatchPictureKeepsReportedFrame(t *testing.T) {
+	w := NewWatch()
+	w.SetState(WatchState{Kind: WatchPlaying, Channel: "Metro TV", Live: true})
+	w.SetPicture(pictureBitmap(32, 18, pictureGreen))
+
+	var frame Rect
+	w.OnFrame = func(f Rect) { frame = f }
+	tt := watchPage(w, 1280, 720)
+	tt.Frame()
+
+	if frame != (Rect{W: 1280, H: 720}) {
+		t.Fatalf("frame %+v, want the whole window", frame)
+	}
+}
+
+// Every approved size shows the picture and keeps the chrome clickable.
+func TestWatchPictureAtReferenceSizes(t *testing.T) {
+	for _, size := range watchSizes {
+		t.Run(size.name, func(t *testing.T) {
+			w := NewWatch()
+			w.SetState(WatchState{Kind: WatchPlaying, Channel: "Metro TV", Live: true})
+			w.SetPicture(pictureBitmap(32, 18, pictureGreen))
+			paused := 0
+			w.OnTogglePause = func() { paused++ }
+
+			tt := watchPage(w, size.width, size.height)
+			if !hasPicturePixel(tt.Image()) {
+				t.Fatalf("picture missing at %dx%d", size.width, size.height)
+			}
+			if err := tt.Click("Pause"); err != nil {
+				t.Fatal(err)
+			}
+			if paused != 1 {
+				t.Fatalf("pause clicked %d times, want 1", paused)
+			}
+		})
 	}
 }
 

@@ -67,9 +67,6 @@ type nativeSurface struct {
 
 var _ Surface = (*nativeSurface)(nil)
 
-// surfaceSupported reports that this build carries the darwin/arm64 bridge.
-const surfaceSupported = true
-
 // newSurface creates the retained view and starts its render thread.
 func newSurface(renderer player.Renderer) (Surface, error) {
 	if renderer == nil {

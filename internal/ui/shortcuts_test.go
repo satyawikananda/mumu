@@ -38,6 +38,31 @@ func TestPlayerShortcuts(t *testing.T) {
 	}
 }
 
+func TestPlatformShortcutLabels(t *testing.T) {
+	for _, tc := range []struct {
+		goos string
+		key  string
+		want string
+	}{
+		{goos: "darwin", key: "settings", want: "⌘,"},
+		{goos: "windows", key: "settings", want: "Ctrl,"},
+		{goos: "linux", key: "settings", want: "Ctrl,"},
+		{goos: "darwin", key: "enter", want: "⏎"},
+		{goos: "windows", key: "enter", want: "Enter"},
+		{goos: "linux", key: "enter", want: "Enter"},
+	} {
+		t.Run(tc.goos+"/"+tc.key, func(t *testing.T) {
+			keys := platformSettingsKeys(tc.goos)
+			if tc.key == "enter" {
+				keys = platformEnterKeys(tc.goos)
+			}
+			if len(keys) != 1 || keys[0] != tc.want {
+				t.Fatalf("keys = %v, want [%s]", keys, tc.want)
+			}
+		})
+	}
+}
+
 func TestBrowseShortcuts(t *testing.T) {
 	shell := NewShell()
 	toggled := ""

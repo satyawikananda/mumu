@@ -138,6 +138,31 @@ func TestPiPPointerMoveReveals(t *testing.T) {
 	}
 }
 
+// Pointer movement over the chrome resets the idle deadline on every platform,
+// not only where AppKit supplies a native monitor.
+func TestPiPPointerMoveOverChromeResetsDeadline(t *testing.T) {
+	p := NewPiP()
+	p.SetState(PiPState{Channel: "TVRI Nasional", Live: true})
+	tt := pipPage(p, 640, 360)
+
+	tt.Advance(time.Second)
+	if !p.ChromeVisible() {
+		t.Fatal("chrome hid before the idle delay")
+	}
+
+	tt.Move(320, 10)
+	tt.Frame()
+	tt.Advance(1500 * time.Millisecond)
+	if !p.ChromeVisible() {
+		t.Fatal("pointer movement over the chrome did not reset the idle deadline")
+	}
+
+	tt.Advance(600 * time.Millisecond)
+	if p.ChromeVisible() {
+		t.Fatal("chrome stayed past the reset deadline")
+	}
+}
+
 // Paused, muted and terminal states keep the chrome up.
 func TestPiPPinned(t *testing.T) {
 	tests := []struct {
@@ -218,6 +243,27 @@ func TestPiPTerminalRetry(t *testing.T) {
 	}
 	if retried != 1 {
 		t.Fatalf("retry clicked %d times, want 1", retried)
+	}
+}
+
+// The real window builds PiP inside the shell's Themed wrapper. Its keys are
+// window commands there too, so P returns without a focused control.
+func TestPiPShortcutsInThemedWrapper(t *testing.T) {
+	p := NewPiP()
+	p.SetState(PiPState{Channel: "TVRI", Live: true})
+	returned := 0
+	p.OnReturn = func() { returned++ }
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		theme := c.Theme()
+		ui.Themed(c, theme).Fill().Background(ui.Transparent).Children(func() {
+			p.View(c, theme)
+		})
+	}, 640, 360)
+
+	tt.Key(0, ui.KeyP)
+	if returned != 1 {
+		t.Fatalf("P returned %d times in the shell wrapper, want 1", returned)
 	}
 }
 
@@ -319,6 +365,155 @@ func TestPiPShortcuts(t *testing.T) {
 			t.Fatalf("P returned %d times, want 1 while paused", returned)
 		}
 	})
+}
+
+// A software-rendered picture shows under the floating chrome in the states
+// that have a frame, and only there.
+func TestPiPPictureStates(t *testing.T) {
+	tests := []struct {
+		name  string
+		state PiPState
+		want  bool
+	}{
+		{name: "playing", state: PiPState{Channel: "TVRI", Live: true}, want: true},
+		{name: "paused", state: PiPState{Channel: "TVRI", Live: true, Paused: true}, want: true},
+		{name: "buffering", state: PiPState{Channel: "TVRI", Live: true, Recovery: WatchRecovery{Pending: true, RetryIn: 8 * time.Second}}, want: true},
+		{name: "error", state: PiPState{Channel: "TVRI", Error: "Failed."}},
+		{name: "terminal", state: PiPState{Channel: "TVRI", Recovery: WatchRecovery{Attempt: 3, Terminal: true}}},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			p := NewPiP()
+			p.SetState(tc.state)
+			p.SetPicture(pictureBitmap(32, 18, pictureGreen))
+
+			tt := pipPage(p, 640, 360)
+			if got := hasPicturePixel(tt.Image()); got != tc.want {
+				t.Fatalf("picture shown = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+// The floating picture keeps its aspect ratio too: a wide frame is
+// letterboxed above and below instead of stretched.
+func TestPiPPictureContainFit(t *testing.T) {
+	p := NewPiP()
+	p.SetState(PiPState{Channel: "TVRI", Live: true})
+	p.SetPicture(pictureBitmap(64, 9, pictureGreen))
+
+	tt := pipPage(p, 640, 360)
+	bounds, ok := pictureBounds(tt.Image())
+	if !ok {
+		t.Fatal("picture missing")
+	}
+	// 64×9 into 640×360 keeps its ratio at 10×: 640×90, centered at y 135.
+	if bounds.Min.Y < 133 || bounds.Min.Y > 137 || bounds.Max.Y < 223 || bounds.Max.Y > 227 {
+		t.Fatalf("picture y range = %d..%d, want the centered 135..225",
+			bounds.Min.Y, bounds.Max.Y)
+	}
+	if bounds.Min.Y == 0 || bounds.Max.Y == 360 {
+		t.Fatalf("picture y range = %d..%d, want it shorter than the window",
+			bounds.Min.Y, bounds.Max.Y)
+	}
+	if bounds.Min.X > 2 || bounds.Max.X < 638 {
+		t.Fatalf("picture x range = %d..%d, want the full width", bounds.Min.X, bounds.Max.X)
+	}
+}
+
+// A picture goes away when the frame is lost, even though the app set one.
+func TestPiPPictureHidesWhenDetached(t *testing.T) {
+	tests := []struct {
+		name  string
+		state PiPState
+	}{
+		{name: "error", state: PiPState{Channel: "TVRI", Error: "The stream stopped."}},
+		{name: "terminal", state: PiPState{Channel: "TVRI", Recovery: WatchRecovery{Attempt: 3, Terminal: true}}},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			p := NewPiP()
+			p.SetState(PiPState{Channel: "TVRI", Live: true})
+			p.SetPicture(pictureBitmap(32, 18, pictureGreen))
+			tt := pipPage(p, 640, 360)
+			if !hasPicturePixel(tt.Image()) {
+				t.Fatal("picture missing before the frame was lost")
+			}
+
+			p.SetState(tc.state)
+			tt.Frame()
+			if hasPicturePixel(tt.Image()) {
+				t.Fatalf("picture stayed after %s", tc.name)
+			}
+		})
+	}
+}
+
+// The picture never takes the pointer: a control above it still clicks, and
+// a press on the picture itself still reaches the drag canvas.
+func TestPiPPictureKeepsCanvasInput(t *testing.T) {
+	p := NewPiP()
+	p.SetState(PiPState{Channel: "TVRI", Live: true})
+	p.SetPicture(pictureBitmap(32, 18, pictureGreen))
+	closed := 0
+	p.OnClose = func() { closed++ }
+
+	tt := pipPage(p, 640, 360)
+
+	// A press on the picture is still the canvas's, so the chrome it hid
+	// comes back on the next frame.
+	tt.Advance(pipIdleDelay)
+	if p.ChromeVisible() {
+		t.Fatal("chrome did not hide over the picture")
+	}
+	tt.ClickAt(320, 180)
+	tt.Frame()
+	if !p.ChromeVisible() {
+		t.Fatal("a press on the picture did not reach the drag canvas")
+	}
+
+	if err := tt.Click("Close Picture in Picture"); err != nil {
+		t.Fatal(err)
+	}
+	if closed != 1 {
+		t.Fatalf("close clicked %d times, want 1 with a picture under the chrome", closed)
+	}
+}
+
+// Without a picture the mini player keeps its transparent stage, as the
+// native surface path draws the frame itself.
+func TestPiPWithoutPicture(t *testing.T) {
+	p := NewPiP()
+	p.SetState(PiPState{Channel: "TVRI", Live: true})
+
+	tt := pipPage(p, 640, 360)
+	if hasPicturePixel(tt.Image()) {
+		t.Fatal("a mini player without a picture painted one")
+	}
+
+	// A later picture can be cleared again without changing the canvas.
+	p.SetPicture(pictureBitmap(32, 18, pictureGreen))
+	tt.Frame()
+	if !hasPicturePixel(tt.Image()) {
+		t.Fatal("a set picture did not show")
+	}
+	p.SetPicture(nil)
+	tt.Frame()
+	if hasPicturePixel(tt.Image()) {
+		t.Fatal("a nil picture kept painting the old frame")
+	}
+
+	tt.Advance(pipIdleDelay)
+	if p.ChromeVisible() {
+		t.Fatal("chrome did not hide over the empty canvas")
+	}
+	tt.ClickAt(320, 180)
+	tt.Frame()
+	if !p.ChromeVisible() {
+		t.Fatal("a press on the empty canvas did not reveal the chrome")
+	}
 }
 
 // Every state fits the three approved sizes.

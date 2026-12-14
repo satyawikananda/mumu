@@ -44,7 +44,7 @@ func (a *App) createMainWindow() (mainWindow, *mygo.Window) {
 		StateKey: "main",
 		// Native UI only: no page and no web view.
 		Content: myui.View(a.shell.View),
-		// Dark canvas behind the first frame.
+		// Canvas behind the first frame, following the native appearance.
 		BackgroundColor: ui.WindowBackground(),
 	})
 

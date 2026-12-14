@@ -4,8 +4,11 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
+	"strings"
 	"testing"
 	"time"
 
@@ -136,6 +139,29 @@ func TestLoadLocalFile(t *testing.T) {
 
 	if _, err := testLoader(t).Load(t.Context(), filepath.Join(dir, "missing.m3u"), LoadOptions{}); !errors.Is(err, ErrUnreadable) {
 		t.Fatalf("missing file error %v, want ErrUnreadable", err)
+	}
+}
+
+func TestLoadLocalFileURL(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "list.m3u")
+	body := "#EXTM3U\n#EXTINF:-1 tvg-id=\"one\",One\nstreams/one.m3u8\n"
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatalf("WriteFile: %v", err)
+	}
+
+	fileURL := &url.URL{Scheme: "file", Path: filepath.ToSlash(path)}
+	if runtime.GOOS == "windows" && !strings.HasPrefix(fileURL.Path, "/") {
+		fileURL.Path = "/" + fileURL.Path
+	}
+
+	loaded, err := testLoader(t).Load(t.Context(), fileURL.String(), LoadOptions{})
+	if err != nil {
+		t.Fatalf("Load file URL: %v", err)
+	}
+	want := filepath.Join(dir, "streams", "one.m3u8")
+	if len(loaded.Channels) != 1 || loaded.Channels[0].Streams[0].URL != want {
+		t.Fatalf("channels = %+v, want stream %q", loaded.Channels, want)
 	}
 }
 

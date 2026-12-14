@@ -24,20 +24,29 @@ var _ Dispatcher = (*mygo.Window)(nil)
 // window is the only one that paints while the main window is closed, and it
 // does not repaint from the main window's updates otherwise.
 func (a *App) publish(fn func()) {
+	_ = a.tryPublish(fn)
+}
+
+// tryPublish runs fn on the UI thread and reports whether it was queued. A
+// frame pump uses the result to release a frame the UI will never see.
+func (a *App) tryPublish(fn func()) bool {
 	a.mu.Lock()
 	stopped, d, pip := a.stopped, a.dispatcher, a.pipDispatcher
 	a.mu.Unlock()
 
 	if stopped {
-		return
+		return false
 	}
 	if d == nil {
 		slog.Warn("state update dropped: the window is not open yet")
-		return
+
+		return false
 	}
 
 	d.Update(fn)
 	if pip != nil {
 		pip.Invalidate()
 	}
+
+	return true
 }

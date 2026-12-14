@@ -126,7 +126,8 @@ query token, a header value, or a stack trace.
   activates.
 - Arrow keys move inside the visible list; Enter opens the focused channel.
 - A cancelled dialog returns focus to the control that opened it.
-- The file picker is the native macOS dialog.
+- The file picker is the native system dialog, attached to the main window
+  when one exists. Windows drive and UNC paths are supported outside macOS.
 - Remove confirmation names the source.
 - Error banners use text, not colour alone.
 - Icons and favorite buttons expose their state, not just their colour.

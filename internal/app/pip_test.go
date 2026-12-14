@@ -746,6 +746,32 @@ func TestClampPiPToArea(t *testing.T) {
 	}
 }
 
+// A frame saved at another display scale is recentered on the current work
+// area, while a legacy frame without scale keeps its coordinates.
+func TestFitSavedPiPGeometryScale(t *testing.T) {
+	area := mygo.Rectangle{X: 100, Y: 50, Width: 1200, Height: 700}
+	saved := pipGeometry{X: 0, Y: 0, Width: 640, Height: 360, Scale: 1}
+
+	got := fitSavedPiPGeometry(saved, area, 2)
+	wantX := area.X + (area.Width-640)/2
+	wantY := area.Y + (area.Height-360)/2
+	if got.X != wantX || got.Y != wantY || got.Width != 640 || got.Height != 360 {
+		t.Fatalf("bounds %+v, want centered at %d,%d", got, wantX, wantY)
+	}
+	if got.Scale != 2 {
+		t.Fatalf("scale = %v, want 2", got.Scale)
+	}
+
+	legacy := pipGeometry{X: 240, Y: 130, Width: 480, Height: 270}
+	same := fitSavedPiPGeometry(legacy, area, 2)
+	if same.X != legacy.X || same.Y != legacy.Y || same.Width != legacy.Width || same.Height != legacy.Height {
+		t.Fatalf("legacy bounds %+v, want unchanged", same)
+	}
+	if same.Scale != 2 {
+		t.Fatalf("legacy scale = %v, want 2", same.Scale)
+	}
+}
+
 // A native close arrives inside AppKit's windowShouldClose:, so the teardown
 // must be posted: destroying the window from the handler would close it
 // reentrantly, which hung the app before this fix.
