@@ -4,7 +4,7 @@
 
 # Mumu TV
 
-**A little TV for your Mac. (Linux & Windows soon)**
+**A little TV for your Mac. (Linux soon)**
 
 A native, local-first TV player for macOS. Discover channels, bring your own
 playlists, and keep watching in Picture-in-Picture.
@@ -67,7 +67,7 @@ build; channel listings and availability can change.
 ## Getting started
 
 Mumu targets **macOS 13 or later on Apple Silicon**. Intel Macs, Windows, and
-Linux are not supported releases.
+Linux are not supported releases (soon).
 
 Check [GitHub Releases](https://github.com/satyawikananda/mumu/releases) for a
 published Apple Silicon DMG. If no published build is available, use the
